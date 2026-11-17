@@ -30,27 +30,38 @@ export type PipelineStep = {
   run: (ctx: PipelineContext, deps: PipelineDeps) => Promise<void>;
 };
 
-/** Step 1: resolve and read the link (og: preview tags). */
+/** True when the item already has text to work with (e.g. a caption the member pasted). */
+function hasText(item: { title?: string | null; caption?: string | null }): boolean {
+  return Boolean(item.title?.trim() || item.caption?.trim());
+}
+
+/**
+ * Step 1: resolve and read the link (og: preview tags). A read never replaces
+ * text the item already has with nothing. When the link cannot be read (or is
+ * not Instagram/TikTok) but the member supplied text ("Try again" on a
+ * needs-input save), the pipeline continues to classify that text.
+ */
 export const readLinkStep: PipelineStep = {
   name: "read_link",
   async run(ctx, deps) {
     if (!isSupportedApp((ctx.item.source_app ?? "other") as SourceApp)) {
-      ctx.stop = { status: "needs_input", error: "unsupported source" };
+      if (!hasText(ctx.item)) ctx.stop = { status: "needs_input", error: "unsupported source" };
       return;
     }
     const result = await deps.readLink(ctx.item.source_url);
     const f = result.fields;
+    const item = ctx.item;
     Object.assign(ctx.patch, {
       source_app: f.source_app,
-      resolved_url: f.resolved_url,
-      post_id: f.post_id ?? ctx.item.post_id,
-      title: f.title,
-      caption: f.caption,
-      image_url: f.image_url,
-      author_name: f.author_name,
-      author_handle: f.author_handle,
+      resolved_url: f.resolved_url ?? item.resolved_url,
+      post_id: f.post_id ?? item.post_id,
+      title: f.title ?? item.title,
+      caption: f.caption ?? item.caption,
+      image_url: f.image_url ?? item.image_url,
+      author_name: f.author_name ?? item.author_name,
+      author_handle: f.author_handle ?? item.author_handle,
     });
-    if (!result.ok) ctx.stop = { status: "needs_input", error: result.reason };
+    if (!result.ok && !hasText({ ...item, ...ctx.patch })) ctx.stop = { status: "needs_input", error: result.reason };
   },
 };
 

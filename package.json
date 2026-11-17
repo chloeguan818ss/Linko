@@ -17,7 +17,9 @@
     "test:rls": "vitest run --config vitest.integration.config.ts tests/integration/rls.test.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "smoke:capture": "tsx scripts/smoke-capture.ts",
-    "eval": "tsx --conditions=react-server scripts/eval.ts"
+    "eval": "tsx --conditions=react-server scripts/eval.ts",
+    "seed:dev": "tsx scripts/seed-dev.ts",
+    "screenshots": "tsx scripts/screenshots.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",
@@ -32,11 +34,15 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@tailwindcss/turbopack": "4.3.3",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.12",
+    "@types/google.maps": "^3.66.10",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "jsdom": "^31.0.1",
     "supabase": "^3.2.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",

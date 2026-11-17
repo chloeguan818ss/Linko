@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { processItem, type PipelineDeps } from "@/lib/capture/process-item";
 import type { ReadResult } from "@/lib/capture/read-link";
 import { adminClient, createSignedInUser, deleteUser } from "./local-supabase";
@@ -155,5 +155,39 @@ describe("processItem classify step (local Supabase, AI mocked)", () => {
     const id = await insert();
     await processItem(id, { db, readLink: readOk });
     expect(await get(id)).toMatchObject({ capture_status: "ready", category: null });
+  });
+});
+
+describe("processItem with text the member supplied (local Supabase)", () => {
+  const db = adminClient();
+  let user: Awaited<ReturnType<typeof createSignedInUser>>;
+  const classified = {
+    kind: "classified" as const, model: "m", usedImage: false,
+    classification: {
+      category: "learn" as const, subcategory: "recipe" as const, topic: "chicken rice", place_name: null, location_hint: null,
+      summary: "Hainanese chicken rice at home", search_keywords: ["chicken rice", "hainanese", "recipe", "rice", "chicken"],
+      needs_others: false, confidence: 0.9,
+    },
+  };
+  beforeAll(async () => {
+    user = await createSignedInUser("member-text");
+  });
+  afterAll(async () => {
+    if (user) await deleteUser(user.id);
+  });
+
+  it("a pasted caption is classified even when the link still cannot be read, and is not overwritten", async () => {
+    const id = (await db.from("saved_items").insert({ user_id: user.id, source_url: "https://www.tiktok.com/@a/video/9", source_app: "tiktok", capture_status: "needs_input", caption: "Hainanese chicken rice recipe" }).select("id").single()).data!.id;
+    const classify = vi.fn(async () => classified);
+    await processItem(id, { db, readLink: async () => ({ ok: false, reason: "no preview data", fields: fields({ source_app: "tiktok", post_id: "9" }) }), classify });
+    expect(classify).toHaveBeenCalledWith(expect.objectContaining({ caption: "Hainanese chicken rice recipe" }));
+    const row = (await db.from("saved_items").select("*").eq("id", id).single()).data!;
+    expect(row).toMatchObject({ capture_status: "ready", caption: "Hainanese chicken rice recipe", category: "learn" });
+  });
+
+  it("an unsupported link with a pasted description is classified", async () => {
+    const id = (await db.from("saved_items").insert({ user_id: user.id, source_url: "https://example.com/x", source_app: "other", capture_status: "needs_input", caption: "Chicken rice recipe from my aunt" }).select("id").single()).data!.id;
+    await processItem(id, { db, readLink: async () => { throw new Error("should not read"); }, classify: async () => classified });
+    expect((await db.from("saved_items").select("capture_status, category").eq("id", id).single()).data).toEqual({ capture_status: "ready", category: "learn" });
   });
 });

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+<rect width="600" height="600" fill="#e6ecef"/>
+<circle cx="300" cy="250" r="130" fill="#ffffff" opacity="0.7"/>
+<circle cx="300" cy="250" r="80" fill="#0f766e" opacity="0.18"/>
+<text x="300" y="470" font-family="Helvetica, Arial, sans-serif" font-size="44" font-weight="700" fill="#262626" text-anchor="middle">Sunset cliffs</text>
+</svg>

@@ -134,6 +134,63 @@ isOneToOne: false
             "clear_expired_place_coordinates":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"prefix_tsquery":
+{ Args: { "q": string }; Returns: unknown
+                           },
+"search_saved_items":
+{ Args: { "q": string }; Returns: {
+              "address": string | null,
+"ai_category": string | null,
+"ai_confidence": number | null,
+"author_handle": string | null,
+"author_name": string | null,
+"caption": string | null,
+"capture_error": string | null,
+"capture_status": string,
+"category": string | null,
+"category_confirmed": boolean | null,
+"completed_at": string | null,
+"dismiss_reason": string | null,
+"effective_error": string | null,
+"effective_status": string | null,
+"event_starts_at": string | null,
+"google_place_id": string | null,
+"id": string,
+"image_url": string | null,
+"last_opened_at": string | null,
+"latitude": number | null,
+"location_confirmed": boolean | null,
+"location_hint": string | null,
+"longitude": number | null,
+"needs_location": boolean | null,
+"needs_others": boolean | null,
+"place_fetched_at": string | null,
+"place_lookup_at": string | null,
+"place_name": string | null,
+"plan_status": string | null,
+"post_id": string | null,
+"price_level": number | null,
+"resolved_url": string | null,
+"saved_at": string | null,
+"scheduled_at": string | null,
+"search_keywords": (string)[] | null,
+"search_tsv": unknown,
+"source_app": string | null,
+"source_url": string,
+"subcategory": string | null,
+"summary": string | null,
+"title": string | null,
+"topic": string | null,
+"updated_at": string | null,
+"user_id": string,
+"user_note": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "saved_items_view"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "use_places_call":
 { Args: { "daily_limit": number }; Returns: boolean
                            }
