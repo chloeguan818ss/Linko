@@ -191,3 +191,28 @@ describe("processItem with text the member supplied (local Supabase)", () => {
     expect((await db.from("saved_items").select("capture_status, category").eq("id", id).single()).data).toEqual({ capture_status: "ready", category: "learn" });
   });
 });
+
+describe("processItem ready_at (local Supabase)", () => {
+  const db = adminClient();
+  let user: Awaited<ReturnType<typeof createSignedInUser>>;
+  beforeAll(async () => {
+    user = await createSignedInUser("ready-at");
+  });
+  afterAll(async () => {
+    if (user) await deleteUser(user.id);
+  });
+
+  it("is set the first time a save becomes ready and kept on reprocess; not set when it needs input", async () => {
+    const read = async () => ({ ok: true as const, fields: fields({ post_id: crypto.randomUUID(), title: "Ready" }) });
+    const id = (await db.from("saved_items").insert({ user_id: user.id, source_url: "https://www.instagram.com/p/R/", source_app: "instagram" }).select("id").single()).data!.id;
+    await processItem(id, { db, readLink: read });
+    const first = (await db.from("saved_items").select("ready_at").eq("id", id).single()).data!.ready_at;
+    expect(first).not.toBeNull();
+    await processItem(id, { db, readLink: read });
+    expect((await db.from("saved_items").select("ready_at").eq("id", id).single()).data!.ready_at).toBe(first);
+
+    const stuck = (await db.from("saved_items").insert({ user_id: user.id, source_url: "https://www.instagram.com/p/S/", source_app: "instagram" }).select("id").single()).data!.id;
+    await processItem(stuck, { db, readLink: async () => ({ ok: false, reason: "no preview data", fields: fields({ post_id: crypto.randomUUID() }) }) });
+    expect((await db.from("saved_items").select("ready_at, capture_status").eq("id", stuck).single()).data).toEqual({ ready_at: null, capture_status: "needs_input" });
+  });
+});

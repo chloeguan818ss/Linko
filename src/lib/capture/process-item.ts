@@ -199,7 +199,13 @@ export async function processItem(
 
   const { error: writeError } = await deps.db
     .from("saved_items")
-    .update({ ...ctx.patch, capture_status: result.status, capture_error: result.error })
+    .update({
+      ...ctx.patch,
+      capture_status: result.status,
+      capture_error: result.error,
+      // First time the save becomes ready (speed metric); a later reprocess keeps it.
+      ...(result.status === "ready" && !item.ready_at ? { ready_at: new Date().toISOString() } : {}),
+    })
     .eq("id", id);
 
   if (writeError?.code === "23505") {

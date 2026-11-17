@@ -20,6 +20,7 @@ export function seedItems(userId: string, now = Date.now()): Insert[] {
   const base = (n: number, savedAgo: number): Partial<Insert> => ({
     user_id: userId,
     saved_at: at(savedAgo),
+    ready_at: at(savedAgo - (12 + n * 4) * 1000), // ready 16 to 60 seconds after saving
     capture_status: "ready",
     post_id: `${SEED_PREFIX}${String(n).padStart(2, "0")}`,
   });
@@ -150,7 +151,7 @@ export function seedItems(userId: string, now = Date.now()): Insert[] {
     {
       ...base(12, 10 * MIN), ...tt("unknownuser", "7701000000000000012"),
       title: null, caption: null, image_url: null, author_name: null, author_handle: "unknownuser",
-      capture_status: "needs_input", capture_error: "no preview data",
+      capture_status: "needs_input", capture_error: "no preview data", ready_at: null,
     } as Insert,
   ];
   return items;

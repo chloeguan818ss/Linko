@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../src/lib/database.types";
+import { addDays, localDate, mondayOf, startOfDay, TEAM_TIMEZONE } from "../src/lib/metrics/time";
 import { SEED_PREFIX, seedItems } from "./seed-data";
 
 async function main() {
@@ -32,9 +33,29 @@ async function main() {
   if (!user) throw new Error(email ? `No local user with email ${email}.` : "No local users yet. Sign in once at http://localhost:3000 first.");
 
   await db.from("saved_items").delete().eq("user_id", user.id).like("post_id", `${SEED_PREFIX}%`);
-  const { error: insertError } = await db.from("saved_items").insert(seedItems(user.id));
+  const { data: inserted, error: insertError } = await db.from("saved_items").insert(seedItems(user.id)).select("id, saved_at");
   if (insertError) throw insertError;
-  console.log(`Seeded 12 saves for ${user.email}.`);
+
+  // A few opens so /admin/metrics has weekend retrieval to show: saves that existed
+  // last weekend are opened on that Saturday or Sunday (Los Angeles), plus one
+  // weekday open (which does not count). A save is never opened before it was saved.
+  const lastMonday = addDays(mondayOf(localDate(new Date(), TEAM_TIMEZONE)), -7);
+  const at = (day: number, hour: number) => new Date(startOfDay(addDays(lastMonday, day), TEAM_TIMEZONE).getTime() + hour * 3600_000);
+  const slots = [at(5, 11), at(5, 15), at(6, 10), at(2, 19)];
+  const opens: { saved_item_id: string; user_id: string; opened_at: string }[] = [];
+  const oldest = [...inserted!].sort((a, b) => a.saved_at!.localeCompare(b.saved_at!));
+  for (const slot of slots) {
+    const candidate = oldest.find((r) => new Date(r.saved_at!) < slot && !opens.some((o) => o.saved_item_id === r.id));
+    if (candidate) opens.push({ saved_item_id: candidate.id, user_id: user.id, opened_at: slot.toISOString() });
+  }
+  if (opens.length) {
+    const { error: opensError } = await db.from("item_opens").insert(opens);
+    if (opensError) throw opensError;
+  }
+
+  await db.from("bug_reports").delete().eq("user_id", user.id).like("message", "[seed]%");
+  await db.from("bug_reports").insert({ user_id: user.id, page: "/map", message: "[seed] The map tab says it is not available." });
+  console.log(`Seeded 12 saves, ${opens.length} opens and 1 bug report for ${user.email}.`);
 }
 
 main().catch((e) => {

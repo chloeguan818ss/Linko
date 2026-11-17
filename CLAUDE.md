@@ -133,6 +133,12 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 - Style: `design/` was empty, so plain grayscale + one accent (`--color-accent`, teal) in `src/app/globals.css`; no dark theme yet. Tap targets >= 44 px. Screenshots for review: `docs/screens/`.
 - "Try again" on a needs-input save writes the member's text to `caption` (or `user_note` if there is a caption) and reprocesses; `read_link` never overwrites member text with an empty read and lets classify run on it.
 
+## Metrics
+
+- `/admin/metrics` and `/admin/metrics/csv`: only signed-in users whose email is in `ADMIN_EMAILS` (checked on the server, `src/lib/admin.ts`); everyone else gets 404. Read with the admin client, counts only (`src/lib/metrics/load.ts` selects no titles, captions, links, images or notes).
+- Definitions (Albert owns them): `docs/metrics.md`. Code: `src/lib/metrics/compute.ts` (pure; weeks Monday-Sunday America/Los_Angeles, member-local days for weekends and low-save flags); its fixture test holds hand-computed values. Change a definition there and in the doc together.
+- `saved_items.ready_at` is set by `processItem` the first time a save becomes ready; `bug_reports.resolved_at` marks a report closed.
+
 ## MISSING INPUTS RULE
 
 Team members are still uploading their work. A missing input never stops a session. When something a session expects is not there:
@@ -261,3 +267,17 @@ Left open:
 - Google attribution: place details show the text "Place details from Google"; Google's guidelines ask for the Google logo when Places data is shown without a Google Map. Add the official logo asset.
 - Weekend retrieval metric: the data is recorded (`item_opens`), the admin/metrics page is not built yet.
 - No dark theme; the `dark:` classes on /login and /setup are inert.
+
+### 2026-11-17 — v1/08-metrics
+
+Built:
+- `/admin/metrics` (admins from `ADMIN_EMAILS`, else 404): team-by-week table and a per-member table for the chosen week with saves, days under 3 saves (from Nov 19), weekend retrieval vs 42%, AI accuracy among confirmed saves plus the unconfirmed count, speed median/p90, capture health by source with the top 5 errors, place matching; "Download CSV" (`/admin/metrics/csv`); open bug reports with a Resolved button.
+- `src/lib/metrics/` (pure computation, timezone helpers without a library, CSV), `src/lib/admin.ts`, `docs/metrics.md`.
+- Migration `20261117130000_metrics.sql`: `saved_items.ready_at`, `bug_reports.resolved_at`; view and search function recreated to include `ready_at`. `processItem` sets `ready_at` once.
+- Tests: fixture with two members (Los Angeles and New York) over two weeks, every number hand-computed in the test, including a weekday-only open (not counted), a corrected category (lowers accuracy), and opens that are weekend in one timezone but not the other; deliberate bugs (LA time for everyone, counting any open) make it fail. CSV and admin-email tests; `ready_at` integration test; Playwright test that a non-admin gets 404 on the page and the CSV.
+- `seed:dev` now also adds `ready_at`, last weekend's opens (never before a save existed) and a seed bug report.
+
+Left open:
+- Speed has no history before this migration (`ready_at` null on older saves).
+- Each save is attributed to the week of `saved_at` for accuracy, speed, capture health and place matching; a correction made weeks later changes that older week's accuracy.
+- Weekend retrieval for the current week shows "weekend not reached" until Saturday, and "(so far)" during the weekend.
