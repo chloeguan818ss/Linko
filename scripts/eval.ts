@@ -9,6 +9,8 @@
  * after a prompt change only costs AI calls. Delete eval/cache/ to re-capture.
  *
  * Needs ANTHROPIC_API_KEY and AI_MODEL (read from the environment or .env.local).
+ * With GOOGLE_PLACES_API_KEY it also looks up the AI's place_name for rows
+ * labeled place (cached in eval/cache/, at most DAILY_PLACES_CAP calls per run).
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,6 +20,7 @@ import { loadCategoryRules } from "../src/lib/ai/prompt";
 import { readLink, type ReadResult } from "../src/lib/capture/read-link";
 import { extractFirstUrl, isSupportedApp, storedSourceApp } from "../src/lib/capture/url";
 import { buildReport, parseCsv, pct, type Outcome, type Row } from "../src/lib/eval/report";
+import { DAILY_PLACES_CAP, findPlace } from "../src/lib/places";
 
 const ROOT = process.cwd();
 const CSV = path.join(ROOT, "eval/labeled_saves.csv");
@@ -58,6 +61,25 @@ async function capture(url: string): Promise<Cached> {
   mkdirSync(CACHE, { recursive: true });
   writeFileSync(file, JSON.stringify(cached));
   return cached;
+}
+
+let placesCalls = 0;
+
+/** Google match for a place_name: true/false, or null when Places is not configured or the cap is reached. Cached. */
+async function placeMatch(placeName: string, locationHint: string | null): Promise<boolean | null> {
+  if (!process.env.GOOGLE_PLACES_API_KEY) return null;
+  const key = `place-${createHash("sha256").update(`${placeName}|${locationHint ?? ""}`).digest("hex").slice(0, 20)}`;
+  const file = path.join(CACHE, `${key}.json`);
+  if (existsSync(file)) return (JSON.parse(readFileSync(file, "utf8")) as { match: boolean }).match;
+  const r = await findPlace(
+    { place_name: placeName, location_hint: locationHint, author_name: null },
+    { useCall: async () => ++placesCalls <= DAILY_PLACES_CAP },
+  );
+  if (r.status !== "ok") return null;
+  mkdirSync(CACHE, { recursive: true });
+  // Only whether Google matched is cached, not Google's place data.
+  writeFileSync(file, JSON.stringify({ match: r.value.length > 0 }));
+  return r.value.length > 0;
 }
 
 async function main() {
@@ -101,7 +123,8 @@ async function main() {
         console.log("nothing to read");
       } else {
         const c = r.classification;
-        outcomes.push({ ...base, status: "classified", category: c.category, subcategory: c.subcategory, summary: c.summary, confidence: c.confidence });
+        const match = row.category === "place" && c.place_name ? await placeMatch(c.place_name, c.location_hint) : null;
+        outcomes.push({ ...base, status: "classified", category: c.category, subcategory: c.subcategory, summary: c.summary, confidence: c.confidence, place_name: c.place_name, place_match: match });
         console.log(`${c.category} / ${c.subcategory}${c.category === row.category ? "" : `  (labeled ${row.category})`}`);
       }
     } catch (e) {

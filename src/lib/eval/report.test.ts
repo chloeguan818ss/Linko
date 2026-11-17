@@ -29,6 +29,8 @@ describe("buildReport", () => {
     o("u3", "tiktok", ["other", "inspiration"], ["other", "tip"], false),
     o("u4", "tiktok", ["learn", "tip"], null, false),
   ];
+  outcomes[0].place_name = "Kato";
+  outcomes[0].place_match = true;
   const md = buildReport(outcomes, "test-model", "docs/category-rules.md");
 
   it("reports accuracy over all rows and over classified rows", () => {
@@ -40,6 +42,19 @@ describe("buildReport", () => {
     expect(md).toContain("| instagram | 2 | 50.0% (1/2) | 50.0% (1/2) | 0 |");
     expect(md).toContain("| tiktok | 2 | 50.0% (1/2) | 0.0% (0/2) | 2 |");
     expect(md).toContain("Rows with no caption: 2");
+  });
+
+  it("reports place_name and Google match counts for rows labeled place", () => {
+    expect(md).toContain("- Rows labeled place: 1");
+    expect(md).toContain("- Got a place_name from the AI: 100.0% (1/1)");
+    expect(md).toContain("- Of those, got a Google match: 100.0% (1/1)");
+    const unchecked = buildReport(
+      [{ ...outcomes[0], place_match: null }, { ...outcomes[0], row: { ...outcomes[0].row, url: "u5" }, place_name: null, place_match: null }],
+      "m",
+      "x",
+    );
+    expect(unchecked).toContain("- Got a place_name from the AI: 50.0% (1/2)");
+    expect(unchecked).toContain("not checked: Places not configured or daily cap reached");
   });
 
   it("has a confusion table and lists the misses", () => {

@@ -11,6 +11,10 @@ export type Outcome = {
   subcategory?: string;
   summary?: string;
   confidence?: number;
+  /** AI's place_name (rows the AI classified). */
+  place_name?: string | null;
+  /** Google match for that place_name: true/false, or null when Places was not checked. */
+  place_match?: boolean | null;
 };
 
 /** Minimal CSV parser: commas, quoted fields with "" escapes, CRLF. */
@@ -92,6 +96,19 @@ export function buildReport(outcomes: Outcome[], model: string, rulesSource: str
     if (!g.length && !cats.includes(want)) continue;
     lines.push(`| ${want} | ${predicted.map((p) => g.filter((o) => (o.category ?? "(none)") === p).length).join(" | ")} |`);
   }
+
+  const labeledPlace = outcomes.filter((o) => o.row.category === "place");
+  const withName = labeledPlace.filter((o) => o.place_name);
+  const checked = withName.filter((o) => o.place_match !== null && o.place_match !== undefined);
+  const matched = checked.filter((o) => o.place_match === true);
+  lines.push("", "## Places (rows labeled place)", "");
+  lines.push(`- Rows labeled place: ${labeledPlace.length}`);
+  lines.push(`- Got a place_name from the AI: ${pct(withName.length, labeledPlace.length)}`);
+  lines.push(
+    checked.length === withName.length
+      ? `- Of those, got a Google match: ${pct(matched.length, withName.length)}`
+      : `- Of those, got a Google match: ${pct(matched.length, checked.length)} of the ${checked.length} checked (${withName.length - checked.length} not checked: Places not configured or daily cap reached)`,
+  );
 
   const misses = outcomes.filter((o) => !(o.category === o.row.category && o.subcategory === o.row.subcategory));
   lines.push("", `## Misses (${misses.length})`, "", "| url | labeled | AI | confidence | AI summary / problem |", "| --- | --- | --- | --- | --- |");

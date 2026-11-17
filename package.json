@@ -17,7 +17,7 @@
     "test:rls": "vitest run --config vitest.integration.config.ts tests/integration/rls.test.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "smoke:capture": "tsx scripts/smoke-capture.ts",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx --conditions=react-server scripts/eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

@@ -111,6 +111,15 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 - The rules and borderline examples are read from `docs/category-rules.md` at run time (built-in copy of the rules if the file is missing). The lead edits that file, not code, then reruns `npm run eval`.
 - The `classify` step runs after `read_link` in `processItem`. Without `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`) and `AI_MODEL` it is skipped and items end `ready` from capture alone. `ai_category` is written once (the AI's first answer); a category the member confirmed is never overwritten.
 
+## Places (Google Places API New)
+
+- `src/lib/places.ts` (server only): `findPlace`/`searchPlaces` (Text Search, top 3), `getPlaceLocation` (Place Details, id + location), `getPlaceDetails` (live address, price level, current opening hours; cached in memory 1 hour). Key: `GOOGLE_PLACES_API_KEY`.
+- **What is stored (team decision 2026-11-17, from Google's Places policies):** `google_place_id` indefinitely; `latitude`/`longitude` with `place_fetched_at`, refreshed before and deleted after 30 days by the daily job `GET /api/cron/places` (`vercel.json`, `CRON_SECRET`). Google's names, addresses, price levels and opening hours are never stored; they are fetched live. `place_name` is the AI's/member's text, not Google's. The `address`/`price_level` columns are only for values a member types.
+- **Cost:** Text Search asks only for `places.id,places.displayName,places.formattedAddress,places.location` (Text Search Pro: 5,000 free/month, then $32 per 1,000). Adding `priceLevel` would make every search Text Search Enterprise (1,000 free, $35 per 1,000). Confirm/refresh use Place Details `id,location` (Essentials: 10,000 free, $5 per 1,000). Live details with opening hours are Place Details Enterprise (1,000 free, $20 per 1,000). Prices as listed on Google's pricing page on 2026-11-17, lowest volume band.
+- Daily cap: 300 Places calls per America/Los_Angeles day across all instances (`use_places_call` in Postgres). Capped lookups leave the item `ready` with no location ("Needs a location"); the daily job retries them.
+- `locate` step in `processItem` after `classify`: only for `category = place` with a `place_name`, never over a location the member confirmed. Owner routes: `GET /api/items/[id]/place-candidates[?q=]`, `POST /api/items/[id]/confirm-location {google_place_id}`, `GET /api/items/[id]/place` (live details).
+- `saved_items_view.needs_location` = a place save without coordinates.
+
 ## MISSING INPUTS RULE
 
 Team members are still uploading their work. A missing input never stops a session. When something a session expects is not there:
@@ -201,3 +210,20 @@ Left open:
 - No real Claude API call was made from this session; the request shape follows the SDK docs and is covered by mocked tests only.
 - Server-side refusal fallbacks are not enabled (the model is configurable through `AI_MODEL`); a refusal marks the item failed with "AI declined".
 - Brief asked for temperature 0; not possible on current models (see AI classification above).
+
+### 2026-11-17 — v1/06-places
+
+Built:
+- Read Google's current docs (Text Search, Place Details, data fields, pricing, policies). Found two conflicts with the brief and the lead chose "store what Google allows": place ID kept; lat/lng kept at most 30 days; address, price level and hours fetched live, not stored; `priceLevel` dropped from Text Search to stay on the Pro SKU.
+- `src/lib/places.ts`, `src/lib/place-items.ts`, `locate` step in `processItem`, owner routes for candidates, confirm-location and live place details, daily cap (300/day, Postgres function), daily job `/api/cron/places` + `vercel.json` (refresh at 25 days, retry capped lookups, delete coordinates past 30 days).
+- Migration `20261117110000_places.sql`: `place_fetched_at`, `place_lookup_at`, `places_api_usage` + `use_places_call()`, `clear_expired_place_coordinates()`, view column `needs_location`.
+- `npm run eval` report: rows labeled place -> how many got a place_name, and how many of those got a Google match (needs `GOOGLE_PLACES_API_KEY`; cached; only the match flag is cached). The script now runs with `--conditions=react-server` so server-only modules load.
+- Tests with the Places API mocked: clean match, no results, no place_name, not a place, cap reached, errors, details cache, confirm rejecting another member's item, candidates, cron refresh/delete.
+- New personal cloud environment "linko" for this repo (allows developers.google.com and places.googleapis.com).
+- Fixed a build warning from v1/05: `docs/category-rules.md` is now explicitly shipped with every API route (`outputFileTracingIncludes` in `next.config.ts`); before, Vercel might have deployed without it and the AI would silently have used only the built-in rules.
+
+Left open:
+- No real Places lookup was run: no `GOOGLE_PLACES_API_KEY` in the build environment. The request reached Google and was refused only for the (fake) key.
+- Vercel Cron's `Authorization: Bearer CRON_SECRET` convention and the `vercel.json` "crons" format are from memory; vercel.com was not reachable to re-check. Verify after the first deploy (Vercel dashboard > Cron Jobs) or call the route by hand with the header.
+- Showing Google data requires Google attribution (Google logo when shown without a Google Map). The UI sessions must add it.
+- No UI yet for "Needs a location", choosing a candidate, or the detail screen.
