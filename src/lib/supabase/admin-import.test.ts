@@ -3,7 +3,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 // Fails if any "use client" module imports the service-role admin client,
-// directly or through other modules in src/.
+// directly or through other modules in src/. A "use server" file is a boundary:
+// the client only receives a reference that calls it over the network, so its
+// own imports never reach the browser bundle.
 const SRC = path.resolve(__dirname, "../..");
 const ADMIN = path.join(SRC, "lib/supabase/admin.ts");
 
@@ -38,6 +40,7 @@ function reachesAdmin(file: string, seen = new Set<string>()): string[] | null {
   if (file === ADMIN) return [file];
   if (seen.has(file)) return null;
   seen.add(file);
+  if (/^\s*["']use server["']/.test(readFileSync(file, "utf8"))) return null;
   for (const dep of importsOf(file)) {
     const chain = reachesAdmin(dep, seen);
     if (chain) return [file, ...chain];
