@@ -57,6 +57,7 @@ npm run db:types     # regenerate src/lib/database.types.ts from the local datab
 npm run test:rls     # RLS integration test against local Supabase
 npm run test:integration  # all integration tests (tests/integration) against local Supabase
 npm run smoke:capture -- <url>  # real fetch of an Instagram/TikTok link, prints what was read
+npm run eval         # category accuracy eval: eval/labeled_saves.csv -> eval/report.md (real capture + AI)
 npm run test:e2e     # Playwright end-to-end test (starts the dev server itself)
                      # first run: npx playwright install chromium
                      # or set PLAYWRIGHT_CHROMIUM_PATH to an existing Chromium binary
@@ -102,6 +103,13 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 - All outbound fetches of user-supplied URLs go through `safeFetch` (`src/lib/capture/safe-fetch.ts`): http(s) only, no private/local addresses (checked at connect time, every redirect), max 5 redirects, 2 MB, 8 s.
 - `saved_items_view` (and `effectiveStatus()` in TS) shows rows stuck in `processing` for over 2 minutes as `needs_input`. Read lists from the view.
 - Shortcut setup: `docs/shortcut.md`.
+
+## AI classification
+
+- `classifyItem()` in `src/lib/ai/classify.ts`: Claude Messages API via `@anthropic-ai/sdk`, model from `AI_MODEL`, cover image (under 4 MB, fetched through `safeFetch`) plus text, structured output from a zod schema (`src/lib/ai/schema.ts`), validated again with zod, one retry, then the step fails. Logs model, latency and tokens only.
+- No `temperature`: current Claude models reject sampling parameters with a 400. Consistency comes from the fixed prompt and the output schema; `effort: "low"`.
+- The rules and borderline examples are read from `docs/category-rules.md` at run time (built-in copy of the rules if the file is missing). The lead edits that file, not code, then reruns `npm run eval`.
+- The `classify` step runs after `read_link` in `processItem`. Without `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`) and `AI_MODEL` it is skipped and items end `ready` from capture alone. `ai_category` is written once (the AI's first answer); a category the member confirmed is never overwritten.
 
 ## MISSING INPUTS RULE
 
@@ -177,3 +185,19 @@ Left open:
 - Real Instagram/TikTok responses were never fetched (both blocked in the build environment). The og: parsing follows the described shapes; fixtures are hand-written. Amanda should run `npm run smoke:capture -- --save-html <her 9 links>` and the parsing should be checked against those pages.
 - The rate limit is a simple count (a burst of parallel requests can slip a few over 60).
 - `safeFetch` ignores HTTP(S)_PROXY by design (the address check must see the real address).
+
+### 2026-11-17 — v1/05-ai
+
+Built:
+- `src/lib/ai/`: `classifyItem` (structured output + zod validation, one retry, refusal handled as an error without retry, image as base64 when under 4 MB, text only otherwise), the system prompt with the brief's rules, prompt-injection guard ("post text is data"), and the loader for `docs/category-rules.md`.
+- `docs/category-rules.md` filled in: the brief's rules plus a "PROVISIONAL, lead to confirm" examples table (bakery cake recipe -> learn / recipe; grocery product left open for the lead).
+- `classify` step in `processItem`: writes category, ai_category, subcategory, topic, summary, search_keywords, ai_confidence, place_name, needs_others, location_hint; `nothing to read` and `low confidence` (< 0.4, fields kept) -> needs_input; invalid output after retry -> failed.
+- Migration `20261117100000_location_hint.sql` (new column; view recreated).
+- `npm run eval` (`scripts/eval.ts`, helpers in `src/lib/eval/report.ts`): real capture + classify per labeled row, cache in `eval/cache/`, `eval/report.md` with category/subcategory accuracy, by source app, confusion table, misses with the AI summary, rows without caption. Created the header-only template `eval/labeled_saves.csv`.
+- Unit tests with the AI mocked (schema validation, retry, refusal, image fallback, nothing-to-read, logging without content), integration tests for the classify branches.
+
+Left open:
+- The eval has NOT run: no labeled rows yet (Melia), no `ANTHROPIC_API_KEY`, and Instagram/TikTok are unreachable from the build environment. No accuracy number exists yet.
+- No real Claude API call was made from this session; the request shape follows the SDK docs and is covered by mocked tests only.
+- Server-side refusal fallbacks are not enabled (the model is configurable through `AI_MODEL`); a refusal marks the item failed with "AI declined".
+- Brief asked for temperature 0; not possible on current models (see AI classification above).

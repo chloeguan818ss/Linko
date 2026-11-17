@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ClassifyInput, ClassifyResult } from "@/lib/ai/classify";
 import type { Database } from "@/lib/database.types";
 import { readLink, type ReadResult } from "./read-link";
 import { isSupportedApp, type SourceApp } from "./url";
@@ -10,6 +11,8 @@ type Db = SupabaseClient<Database>;
 export type PipelineDeps = {
   db: Db;
   readLink: (url: string) => Promise<ReadResult>;
+  /** Omitted when the AI is not configured: the classify step is skipped. */
+  classify?: (input: ClassifyInput) => Promise<ClassifyResult>;
 };
 
 /** Shared state passed through the steps. A step may stop the pipeline with a status. */
@@ -48,12 +51,55 @@ export const readLinkStep: PipelineStep = {
   },
 };
 
+export const LOW_CONFIDENCE = 0.4;
+
 /**
- * The steps, in order. Later prompts add steps here:
- *   - prompt 5: classify (after read_link)
- *   - prompt 6: place lookup (after classify)
+ * Step 2: sort the post with the AI. Writes category (unless the member already
+ * confirmed one), ai_category (only the first time: the AI's original answer),
+ * subcategory, topic, summary, search_keywords, ai_confidence, place_name,
+ * needs_others and location_hint (for the place lookup step).
  */
-export const PIPELINE: PipelineStep[] = [readLinkStep];
+export const classifyStep: PipelineStep = {
+  name: "classify",
+  async run(ctx, deps) {
+    if (!deps.classify) {
+      console.info(JSON.stringify({ event: "classify_skipped", id: ctx.item.id, reason: "AI not configured" }));
+      return;
+    }
+    const item = { ...ctx.item, ...ctx.patch };
+    const result = await deps.classify({
+      source_app: item.source_app ?? null,
+      title: item.title ?? null,
+      caption: item.caption ?? null,
+      author_name: item.author_name ?? null,
+      user_note: item.user_note ?? null,
+      image_url: item.image_url ?? null,
+    });
+    if (result.kind === "nothing_to_read") {
+      ctx.stop = { status: "needs_input", error: "nothing to read" };
+      return;
+    }
+    const c = result.classification;
+    Object.assign(ctx.patch, {
+      ...(ctx.item.category_confirmed ? {} : { category: c.category, subcategory: c.subcategory }),
+      ai_category: ctx.item.ai_category ?? c.category,
+      topic: c.topic,
+      summary: c.summary,
+      search_keywords: c.search_keywords,
+      ai_confidence: c.confidence,
+      ...(ctx.item.location_confirmed ? {} : { place_name: c.place_name }),
+      needs_others: c.needs_others,
+      location_hint: c.location_hint,
+    });
+    if (c.confidence < LOW_CONFIDENCE) ctx.stop = { status: "needs_input", error: "low confidence" };
+  },
+};
+
+/**
+ * The steps, in order. A step that sets ctx.stop ends the run (its patch is still saved).
+ *   - prompt 6: place lookup goes after classify
+ */
+export const PIPELINE: PipelineStep[] = [readLinkStep, classifyStep];
 
 export type ProcessResult =
   | { status: "ready" | "needs_input" | "failed"; error: string | null }
