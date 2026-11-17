@@ -44,6 +44,12 @@ isOneToOne: false
       referencedRelation: "saved_items"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "item_opens_saved_item_id_fkey"
+      columns: ["saved_item_id"]
+isOneToOne: false
+      referencedRelation: "saved_items_view"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "item_opens_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
@@ -88,7 +94,27 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "saved_items_view": {
+                  Row: {
+                    "address": string | null,"ai_category": string | null,"ai_confidence": number | null,"author_handle": string | null,"author_name": string | null,"caption": string | null,"capture_error": string | null,"capture_status": string,"category": string | null,"category_confirmed": boolean | null,"completed_at": string | null,"dismiss_reason": string | null,"effective_error": string | null,"effective_status": string | null,"event_starts_at": string | null,"google_place_id": string | null,"id": string,"image_url": string | null,"last_opened_at": string | null,"latitude": number | null,"location_confirmed": boolean | null,"longitude": number | null,"needs_others": boolean | null,"place_name": string | null,"plan_status": string | null,"post_id": string | null,"price_level": number | null,"resolved_url": string | null,"saved_at": string | null,"scheduled_at": string | null,"search_keywords": (string)[] | null,"search_tsv": unknown,"source_app": string | null,"source_url": string,"subcategory": string | null,"summary": string | null,"title": string | null,"topic": string | null,"updated_at": string | null,"user_id": string,"user_note": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "address"?: string | null,"ai_category"?: string | null,"ai_confidence"?: number | null,"author_handle"?: string | null,"author_name"?: string | null,"caption"?: string | null,"capture_error"?: string | null,"capture_status"?: string | null,"category"?: string | null,"category_confirmed"?: boolean | null,"completed_at"?: string | null,"dismiss_reason"?: string | null,"effective_error"?: never,"effective_status"?: never,"event_starts_at"?: string | null,"google_place_id"?: string | null,"id"?: string | null,"image_url"?: string | null,"last_opened_at"?: string | null,"latitude"?: number | null,"location_confirmed"?: boolean | null,"longitude"?: number | null,"needs_others"?: boolean | null,"place_name"?: string | null,"plan_status"?: string | null,"post_id"?: string | null,"price_level"?: number | null,"resolved_url"?: string | null,"saved_at"?: string | null,"scheduled_at"?: string | null,"search_keywords"?: (string)[] | null,"search_tsv"?: unknown,"source_app"?: string | null,"source_url"?: string | null,"subcategory"?: string | null,"summary"?: string | null,"title"?: string | null,"topic"?: string | null,"updated_at"?: string | null,"user_id"?: string | null,"user_note"?: string | null
+                         }
+                        Update: {
+                           "address"?: string | null,"ai_category"?: string | null,"ai_confidence"?: number | null,"author_handle"?: string | null,"author_name"?: string | null,"caption"?: string | null,"capture_error"?: string | null,"capture_status"?: string | null,"category"?: string | null,"category_confirmed"?: boolean | null,"completed_at"?: string | null,"dismiss_reason"?: string | null,"effective_error"?: never,"effective_status"?: never,"event_starts_at"?: string | null,"google_place_id"?: string | null,"id"?: string | null,"image_url"?: string | null,"last_opened_at"?: string | null,"latitude"?: number | null,"location_confirmed"?: boolean | null,"longitude"?: number | null,"needs_others"?: boolean | null,"place_name"?: string | null,"plan_status"?: string | null,"post_id"?: string | null,"price_level"?: number | null,"resolved_url"?: string | null,"saved_at"?: string | null,"scheduled_at"?: string | null,"search_keywords"?: (string)[] | null,"search_tsv"?: unknown,"source_app"?: string | null,"source_url"?: string | null,"subcategory"?: string | null,"summary"?: string | null,"title"?: string | null,"topic"?: string | null,"updated_at"?: string | null,"user_id"?: string | null,"user_note"?: string | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "saved_items_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
             [_ in never]: never

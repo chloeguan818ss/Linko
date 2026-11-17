@@ -1,0 +1,92 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { processItem, type PipelineDeps } from "@/lib/capture/process-item";
+import type { ReadResult } from "@/lib/capture/read-link";
+import { adminClient, createSignedInUser, deleteUser } from "./local-supabase";
+
+const fields = (over: Partial<ReadResult["fields"]> = {}): ReadResult["fields"] => ({
+  source_app: "instagram",
+  resolved_url: "https://www.instagram.com/p/P1/",
+  post_id: "P1",
+  title: null,
+  caption: null,
+  image_url: null,
+  author_name: null,
+  author_handle: null,
+  ...over,
+});
+
+describe("processItem (local Supabase)", () => {
+  const db = adminClient();
+  let user: Awaited<ReturnType<typeof createSignedInUser>>;
+
+  const insert = async (over: Record<string, unknown> = {}) => {
+    const { data, error } = await db
+      .from("saved_items")
+      .insert({ user_id: user.id, source_url: "https://www.instagram.com/p/X/", source_app: "instagram", ...over })
+      .select("id")
+      .single();
+    if (error) throw error;
+    return data.id;
+  };
+  const get = async (id: string) => (await db.from("saved_items").select("*").eq("id", id).maybeSingle()).data;
+  const deps = (read: PipelineDeps["readLink"]): PipelineDeps => ({ db, readLink: read });
+
+  beforeAll(async () => {
+    user = await createSignedInUser("process");
+  });
+  afterAll(async () => {
+    if (user) await deleteUser(user.id);
+  });
+
+  it("marks ready and stores the fields when something was read", async () => {
+    const id = await insert();
+    const r = await processItem(id, deps(async () => ({ ok: true, fields: fields({ post_id: "R1", title: "Matcha", image_url: "https://img" }) })));
+    expect(r).toEqual({ status: "ready", error: null });
+    const row = await get(id);
+    expect(row).toMatchObject({ capture_status: "ready", capture_error: null, title: "Matcha", post_id: "R1" });
+  });
+
+  it("marks needs_input with the reason when nothing was read", async () => {
+    const id = await insert();
+    await processItem(id, deps(async () => ({ ok: false, reason: "no preview data", fields: fields({ post_id: "N1" }) })));
+    expect(await get(id)).toMatchObject({ capture_status: "needs_input", capture_error: "no preview data" });
+  });
+
+  it("marks failed with the error text on an unexpected exception", async () => {
+    const id = await insert();
+    await processItem(id, deps(async () => {
+      throw new Error("boom");
+    }));
+    expect(await get(id)).toMatchObject({ capture_status: "failed", capture_error: "read_link: boom" });
+  });
+
+  it("keeps the first row when a short link turns out to be a post already saved", async () => {
+    const first = await insert({ post_id: "DUP1", source_url: "https://www.tiktok.com/@a/video/1", source_app: "tiktok" });
+    const second = await insert({ source_url: "https://vt.tiktok.com/short/", source_app: "tiktok" });
+    const r = await processItem(second, deps(async () => ({ ok: true, fields: fields({ source_app: "tiktok", post_id: "DUP1", title: "x" }) })));
+    expect(r).toEqual({ status: "duplicate", existingId: first });
+    expect(await get(second)).toBeNull();
+    expect(await get(first)).not.toBeNull();
+  });
+
+  it("does not read unsupported sources", async () => {
+    const id = await insert({ source_app: "other", source_url: "https://example.com" });
+    let called = false;
+    await processItem(id, deps(async () => ((called = true), { ok: true, fields: fields() })));
+    expect(called).toBe(false);
+    expect(await get(id)).toMatchObject({ capture_status: "needs_input", capture_error: "unsupported source" });
+  });
+
+  it("saved_items_view shows rows stuck in processing for over 2 minutes as needs_input", async () => {
+    const old = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+    const stuck = await insert({ updated_at: old, saved_at: old });
+    const fresh = await insert();
+    const { data } = await user.client
+      .from("saved_items_view")
+      .select("id, capture_status, effective_status, effective_error")
+      .in("id", [stuck, fresh]);
+    const byId = Object.fromEntries((data ?? []).map((r) => [r.id, r]));
+    expect(byId[stuck]).toMatchObject({ capture_status: "processing", effective_status: "needs_input", effective_error: "timed out while reading the post" });
+    expect(byId[fresh]).toMatchObject({ effective_status: "processing" });
+  });
+});
