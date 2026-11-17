@@ -216,3 +216,24 @@ describe("processItem ready_at (local Supabase)", () => {
     expect((await db.from("saved_items").select("ready_at, capture_status").eq("id", stuck).single()).data).toEqual({ ready_at: null, capture_status: "needs_input" });
   });
 });
+
+describe("processItem never leaves a row in processing (local Supabase)", () => {
+  const db = adminClient();
+  let user: Awaited<ReturnType<typeof createSignedInUser>>;
+  beforeAll(async () => {
+    user = await createSignedInUser("deadline");
+  });
+  afterAll(async () => {
+    if (user) await deleteUser(user.id);
+  });
+
+  it("a step that hangs past the deadline marks the item failed with the step name", async () => {
+    const id = (await db.from("saved_items").insert({ user_id: user.id, source_url: "https://www.instagram.com/p/H/", source_app: "instagram" }).select("id").single()).data!.id;
+    const r = await processItem(id, { db, deadlineMs: 300, readLink: () => new Promise(() => {}) });
+    expect(r).toEqual({ status: "failed", error: "read_link: timed out after 0 s" });
+    expect((await db.from("saved_items").select("capture_status, capture_error").eq("id", id).single()).data).toEqual({
+      capture_status: "failed",
+      capture_error: "read_link: timed out after 0 s",
+    });
+  });
+});

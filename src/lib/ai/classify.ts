@@ -75,7 +75,8 @@ export async function classifyItem(input: ClassifyInput, deps: ClassifyDeps = {}
   const hasText = Boolean(input.title?.trim() || input.caption?.trim());
   if (!hasText && !image) return { kind: "nothing_to_read" };
 
-  const client = deps.client ?? new Anthropic();
+  // 15 s per request and one SDK retry: two attempts still fit the pipeline's 45 s deadline.
+  const client = deps.client ?? new Anthropic({ timeout: 15_000, maxRetries: 1 });
   const { rules, examples } = loadCategoryRules();
   const content: Anthropic.ContentBlockParam[] = [];
   if (image) content.push({ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } });

@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isAllowedEmail } from "@/lib/access";
 import type { Database } from "@/lib/database.types";
 import { isPublicPath } from "@/lib/supabase/public-paths";
 
@@ -35,6 +36,16 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const signedIn = Boolean(data?.claims?.sub);
   const { pathname } = request.nextUrl;
+
+  // Invite-only: a signed-in account that is not on ALLOWED_EMAILS is signed out.
+  if (signedIn && !isAllowedEmail(data?.claims?.email as string | undefined) && pathname !== "/invite-only") {
+    await supabase.auth.signOut();
+    const target = pathname.startsWith("/api/")
+      ? NextResponse.json({ ok: false, error: "Linko is invite-only" }, { status: 403 })
+      : NextResponse.redirect(new URL("/invite-only", request.url));
+    for (const c of response.cookies.getAll()) target.cookies.set(c);
+    return target;
+  }
 
   if (!signedIn && !isPublicPath(pathname)) {
     if (pathname.startsWith("/api/")) {

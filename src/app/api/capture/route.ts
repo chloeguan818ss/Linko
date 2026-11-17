@@ -1,11 +1,13 @@
 import { after, NextResponse } from "next/server";
+import { isInvitedUser } from "@/lib/access-server";
 import { findUserByCaptureCode } from "@/lib/capture-code-store";
 import { runProcessItem } from "@/lib/capture/run";
 import { cleanUrl, extractFirstUrl, isSupportedApp, parsePostId, storedSourceApp } from "@/lib/capture/url";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// Reading the post happens after the response (next/server after()).
-export const maxDuration = 30;
+// Reading the post happens after the response (next/server after()), inside this
+// function's time limit: 60 s covers the pipeline's 45 s deadline (PIPELINE_DEADLINE_MS).
+export const maxDuration = 60;
 
 const RATE_LIMIT_PER_HOUR = 60;
 
@@ -36,6 +38,8 @@ export async function POST(request: Request) {
   if (!userId) return fail(401, "Unknown code. Open Linko setup to get your code.");
 
   const db = createAdminClient();
+  // A member removed from ALLOWED_EMAILS can no longer save with an old code.
+  if (!(await isInvitedUser(db, userId))) return fail(403, "Linko is invite-only.");
 
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count } = await db

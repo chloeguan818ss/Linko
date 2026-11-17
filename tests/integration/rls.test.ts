@@ -15,7 +15,8 @@ describe("Row Level Security (local Supabase)", () => {
     a = await createSignedInUser("rls-a", "Alice Example");
     b = await createSignedInUser("rls-b");
 
-    const insA = await a.client
+    // Saves are inserted by the server (service role); members cannot insert them.
+    const insA = await adminClient()
       .from("saved_items")
       .insert({ user_id: a.id, source_url: "https://www.instagram.com/p/AAA/", title: "A's save" })
       .select("id")
@@ -23,7 +24,7 @@ describe("Row Level Security (local Supabase)", () => {
     expect(insA.error).toBeNull();
     aItemId = insA.data!.id;
 
-    const insB = await b.client
+    const insB = await adminClient()
       .from("saved_items")
       .insert({ user_id: b.id, source_url: "https://www.tiktok.com/@b/video/1", title: "B's save" })
       .select("id")
@@ -74,17 +75,39 @@ describe("Row Level Security (local Supabase)", () => {
     expect(check.data).toHaveLength(1);
   });
 
-  it("user A cannot insert a row owned by B", async () => {
-    const { error } = await a.client
-      .from("saved_items")
-      .insert({ user_id: b.id, source_url: "https://example.com" });
-    expect(error).not.toBeNull();
+  it("members cannot insert saves at all (only the server does), for themselves or for B", async () => {
+    for (const user_id of [a.id, b.id]) {
+      const { error } = await a.client.from("saved_items").insert({ user_id, source_url: "https://example.com" });
+      expect(error).not.toBeNull();
+    }
+  });
+
+  it("members cannot write location fields directly (only confirm-location on the server)", async () => {
+    for (const patch of [{ google_place_id: "x" }, { latitude: 1 }, { longitude: 1 }, { location_confirmed: true }]) {
+      const { error } = await a.client.from("saved_items").update(patch).eq("id", aItemId);
+      expect(error).not.toBeNull();
+    }
+  });
+
+  it("members cannot choose or change an open's time, or resolve bug reports", async () => {
+    const forged = await a.client.from("item_opens").insert({ saved_item_id: aItemId, opened_at: "2026-11-14T20:00:00Z" });
+    expect(forged.error).not.toBeNull();
+    const own = await a.client.from("item_opens").insert({ saved_item_id: aItemId }).select("id").single();
+    expect(own.error).toBeNull();
+    const moved = await a.client.from("item_opens").update({ opened_at: "2026-11-14T20:00:00Z" }).eq("id", own.data!.id);
+    expect(moved.error).not.toBeNull();
+
+    const report = await a.client.from("bug_reports").insert({ page: "/", message: "Something broke" }).select("id, user_id").single();
+    expect(report.error).toBeNull();
+    expect(report.data!.user_id).toBe(a.id);
+    expect((await a.client.from("bug_reports").insert({ message: "x", resolved_at: new Date().toISOString() })).error).not.toBeNull();
+    expect((await a.client.from("bug_reports").update({ resolved_at: new Date().toISOString() }).eq("id", report.data!.id)).error).not.toBeNull();
   });
 
   it("user A cannot log an open on B's item", async () => {
     const { error } = await a.client
       .from("item_opens")
-      .insert({ saved_item_id: bItemId, user_id: a.id });
+      .insert({ saved_item_id: bItemId }); // user_id defaults to A; RLS must refuse B's item
     expect(error).not.toBeNull();
 
     const own = await a.client.from("item_opens").insert({ saved_item_id: aItemId }).select("user_id").single();

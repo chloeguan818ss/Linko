@@ -19,7 +19,8 @@
     "smoke:capture": "tsx scripts/smoke-capture.ts",
     "eval": "tsx --conditions=react-server scripts/eval.ts",
     "seed:dev": "tsx scripts/seed-dev.ts",
-    "screenshots": "tsx scripts/screenshots.ts"
+    "screenshots": "tsx scripts/screenshots.ts",
+    "verify:prod": "tsx scripts/verify-prod.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

@@ -109,7 +109,10 @@ function ConfirmLocation({ itemId, hasPlaceName, onDone }: { itemId: string; has
     setState("loading");
     setError(null);
     try {
-      const r = await fetch(`/api/items/${itemId}/place-candidates${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+      const url = `/api/items/${itemId}/place-candidates`;
+      const r = query
+        ? await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: query }) })
+        : await fetch(url);
       const body = await r.json();
       if (r.ok && body.ok) setCandidates(body.candidates);
       else setError(body.error ?? "Place search is not available right now.");

@@ -3,7 +3,7 @@ import { isPublicPath } from "./public-paths";
 
 describe("isPublicPath", () => {
   it("allows login, callback, capture and health", () => {
-    for (const p of ["/login", "/auth/callback", "/api/capture", "/api/health", "/api/cron/places", "/manifest.webmanifest"]) {
+    for (const p of ["/login", "/auth/callback", "/api/capture", "/api/health", "/api/cron/places", "/manifest.webmanifest", "/invite-only"]) {
       expect(isPublicPath(p)).toBe(true);
     }
   });
