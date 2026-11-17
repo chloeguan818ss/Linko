@@ -51,12 +51,19 @@ npm run build        # production build
 npm run lint         # ESLint
 npm run typecheck    # generate Next route types, then tsc --noEmit
 npm test             # Vitest unit tests (src/**/*.test.ts)
+npm run db:start     # local Supabase in Docker (applies supabase/migrations)
+npm run db:reset     # re-apply all migrations to an empty local database
+npm run db:types     # regenerate src/lib/database.types.ts from the local database
+npm run test:rls     # RLS integration test against local Supabase
+npm run test:integration  # all integration tests (tests/integration) against local Supabase
 npm run test:e2e     # Playwright end-to-end test (starts the dev server itself)
                      # first run: npx playwright install chromium
                      # or set PLAYWRIGHT_CHROMIUM_PATH to an existing Chromium binary
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck and unit tests on every pull request.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck and unit tests on every pull request. Integration tests need Docker and are run by hand.
+
+Database: schema changes only through `supabase/migrations/` (see `supabase/README.md`). Every table has RLS with owner-only policies. The service role key is used only in server code.
 
 Health check: `GET /api/health` returns `{"ok": true}`.
 
@@ -92,3 +99,19 @@ Left open:
 - No Supabase schema, auth, capture endpoint, classification, Places lookup or UI tabs yet.
 - No environment variables are set anywhere yet; Vercel project not linked from this session.
 - The Playwright smoke test is a placeholder for the real capture-to-visible end-to-end test.
+
+### 2026-11-17 — v1/02-database
+
+Built:
+- Supabase CLI (dev dependency) and `supabase/config.toml` for local development.
+- Migration `20261117080000_initial_schema.sql`: `profiles`, `saved_items`, `item_opens`, `bug_reports` as specified; drops draft tables of the same names first.
+- Unique index on `(user_id, source_app, post_id)` where `post_id` is not null; generated `search_tsv` column (title, place_name, topic, summary, user_note, search_keywords, caption; `simple` config) with a GIN index; index on `(user_id, saved_at desc)`.
+- Triggers: new auth user -> `profiles` row (display_name from Google `full_name`/`name`, else email prefix); `updated_at` kept current on `saved_items`.
+- RLS on all four tables with owner-only select/insert/update/delete; nothing for anon. Extra: column grants so a signed-in user cannot write `capture_code_hash` or `ai_category`, and `item_opens` inserts require the item to be the user's own.
+- `src/lib/database.types.ts` generated with `supabase gen types` from the local database.
+- `npm run test:rls` (Vitest, `tests/integration/rls.test.ts`) against local Supabase; `supabase/README.md` with push and rollback steps for Albert.
+
+Left open:
+- Migrations not yet pushed to the hosted project (Albert; needs the project ref and database password).
+- `database.types.ts` is unformatted CLI output (no formatter added).
+- Integration tests are not in CI (they need Docker and a local Supabase).
