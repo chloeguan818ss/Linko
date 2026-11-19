@@ -49,7 +49,8 @@ export function parseCategoryRules(markdown: string): { rules: string[]; example
 
 export function loadCategoryRules(file = RULES_FILE): { rules: string[]; examples: Example[]; source: string } {
   try {
-    const parsed = parseCategoryRules(readFileSync(file, "utf8"));
+    // The file ships with the server code via outputFileTracingIncludes in next.config.ts.
+    const parsed = parseCategoryRules(readFileSync(/*turbopackIgnore: true*/ file, "utf8"));
     if (parsed.rules.length > 0) return { ...parsed, source: "docs/category-rules.md" };
     return { rules: DEFAULT_RULES, examples: parsed.examples, source: "built-in rules (file has none)" };
   } catch {

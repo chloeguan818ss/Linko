@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClassifyInput, ClassifyResult } from "@/lib/ai/classify";
 import type { Database } from "@/lib/database.types";
+import type { FindPlaceInput, PlaceCandidate, PlacesOutcome } from "@/lib/places";
 import { readLink, type ReadResult } from "./read-link";
 import { isSupportedApp, type SourceApp } from "./url";
 
@@ -13,6 +14,8 @@ export type PipelineDeps = {
   readLink: (url: string) => Promise<ReadResult>;
   /** Omitted when the AI is not configured: the classify step is skipped. */
   classify?: (input: ClassifyInput) => Promise<ClassifyResult>;
+  /** Omitted when Google Places is not configured: the locate step is skipped. */
+  findPlace?: (input: FindPlaceInput) => Promise<PlacesOutcome<PlaceCandidate[]>>;
 };
 
 /** Shared state passed through the steps. A step may stop the pipeline with a status. */
@@ -96,10 +99,51 @@ export const classifyStep: PipelineStep = {
 };
 
 /**
- * The steps, in order. A step that sets ctx.stop ends the run (its patch is still saved).
- *   - prompt 6: place lookup goes after classify
+ * Step 3: find the place on Google. Runs only for category "place" with a
+ * place_name, and not when the member already confirmed a location. Stores the
+ * top candidate's google_place_id and coordinates (location_confirmed = false).
+ * No candidate, the daily cap or a Places error never fails the item: the
+ * location stays empty and the save shows under "Needs a location".
  */
-export const PIPELINE: PipelineStep[] = [readLinkStep, classifyStep];
+export const locateStep: PipelineStep = {
+  name: "locate",
+  async run(ctx, deps) {
+    const item = { ...ctx.item, ...ctx.patch };
+    if (item.category !== "place" || !item.place_name || ctx.item.location_confirmed) return;
+    if (!deps.findPlace) {
+      console.info(JSON.stringify({ event: "locate_skipped", id: ctx.item.id, reason: "Places not configured" }));
+      return;
+    }
+    const r = await deps.findPlace({
+      place_name: item.place_name,
+      location_hint: item.location_hint ?? null,
+      author_name: item.author_name ?? null,
+    });
+    if (r.status === "capped" || r.status === "not_configured") {
+      // place_lookup_at stays null, so the daily job tries again tomorrow.
+      console.info(JSON.stringify({ event: "locate_skipped", id: ctx.item.id, reason: r.status }));
+      return;
+    }
+    const now = new Date().toISOString();
+    ctx.patch.place_lookup_at = now;
+    if (r.status === "error") {
+      console.info(JSON.stringify({ event: "locate_failed", id: ctx.item.id, error: r.error }));
+      return;
+    }
+    const top = r.value[0];
+    if (!top) return;
+    Object.assign(ctx.patch, {
+      google_place_id: top.google_place_id,
+      latitude: top.latitude,
+      longitude: top.longitude,
+      place_fetched_at: top.latitude !== null ? now : null,
+      location_confirmed: false,
+    });
+  },
+};
+
+/** The steps, in order. A step that sets ctx.stop ends the run (its patch is still saved). */
+export const PIPELINE: PipelineStep[] = [readLinkStep, classifyStep, locateStep];
 
 export type ProcessResult =
   | { status: "ready" | "needs_input" | "failed"; error: string | null }
