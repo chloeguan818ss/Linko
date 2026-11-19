@@ -1,0 +1,14 @@
+# Missing inputs
+
+One row per item still missing. Remove a row once the item has arrived and has been used. See "MISSING INPUTS RULE" in CLAUDE.md.
+
+| What is missing | Owner | Reserved path | Used instead | Rerun when it arrives |
+| --- | --- | --- | --- | --- |
+| Legacy prototype `capture.py`, `test_server.py` | Amanda | `legacy/` (see `legacy/README.md`) | Nothing yet; capture will be built from the brief (POST /api/capture with {link, code, note}) | Compare `/api/capture` behaviour against `legacy/capture.py`; port any cases from `test_server.py` into Vitest |
+| Labeled eval set `labeled_saves.csv` (url, category, subcategory) | Melia | `eval/labeled_saves.csv` (format in `eval/README.md`) | Format-only sample `eval/labeled_saves.example.csv` (not for scoring) | Run the category accuracy eval (target 85%+) once the classifier exists |
+| Screen designs (PNG exports) | Deborah | `design/` (names in `design/README.md`) | Plain mobile-first Tailwind placeholder UI | Restyle Recent Saves, Map, Things to Learn to match the PNGs |
+| Borderline category examples | Chloe | `docs/category-rules.md` (template in place) | Locked rules from CLAUDE.md only | Re-run the classifier tests and the eval after the examples are added to the prompt |
+| Env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Team lead | `.env.local` / Vercel project env (names in `.env.example`) | Not needed yet; scaffold runs without them | Database, auth and capture sessions |
+| Env: `ANTHROPIC_API_KEY`, `AI_MODEL` | Team lead | `.env.local` / Vercel project env | Not needed yet | Classification session and the accuracy eval |
+| Env: `GOOGLE_PLACES_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_KEY` | Team lead | `.env.local` / Vercel project env | Not needed yet | Place lookup and Map tab sessions |
+| Env: `CAPTURE_CODE_PEPPER`, `ADMIN_EMAILS` | Team lead | `.env.local` / Vercel project env | Not needed yet | Capture endpoint and admin/metrics sessions |

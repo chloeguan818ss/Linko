@@ -1,0 +1,94 @@
+# Linko — team brief for Claude sessions
+
+@AGENTS.md
+
+Read this whole file before doing anything. It is the source of truth for every session.
+
+## Product
+
+People save places and ideas from social media but can't find them again when they have free time, so most saves never get used. Linko v1 is one loop: share a post from Instagram or TikTok with an iOS Shortcut -> our server reads the link -> AI sorts it -> it is stored -> the member finds it again on a mobile-first website (search, map, Things to Learn). Users are the 5 team members plus 3 to 5 invited testers. It is not a public app.
+
+## Locked decisions
+
+- Categories: place, learn, other. Food with an address is a place. A recipe is learn. "Food" is a subcategory, never a category.
+- Subcategory is one of: food, cafe, shopping, activity, outdoors, event, recipe, tutorial, book_show, tip, inspiration, other.
+- Home screen is Recent Saves with a search box. Map and Things to Learn are tabs.
+- Capture is an iOS Shortcut that sends POST /api/capture with JSON {link, code, note}. "code" is a private per-member code. "note" is optional.
+- Sources in v1: Instagram and TikTok. Any other link is stored with source_app = other and capture_status = needs_input.
+- No weekend plan, preferences or route export in v1. Do not build them.
+- Stay within platform rules: never log in to a platform, never scrape logged-in pages, never download videos.
+
+The category and subcategory lists live in code at `src/lib/taxonomy.ts`.
+
+## Stack
+
+Next.js (App Router, TypeScript, Tailwind) deployed on Vercel. Supabase for Postgres and Google sign-in. Claude API for classification. Google Places API (New) and Google Maps JavaScript API. Vitest for unit tests, Playwright for one end-to-end test.
+
+Note: this repo uses Next.js 16. Its APIs differ from older versions; check `node_modules/next/dist/docs/` before writing Next-specific code (see AGENTS.md).
+
+## Success numbers (the app must make these measurable)
+
+- A share is sorted and visible in under 60 seconds.
+- AI category accuracy 85% or higher.
+- Weekend retrieval above 42%: saves opened on a Saturday or Sunday divided by saves.
+
+## Rules
+
+- Secrets only come from environment variables. Never print or commit one. Only `.env.example` is tracked; every other `.env*` file is git-ignored.
+- Keep it simple: no state library, no ORM, no extra services.
+- Team-facing text and all UI copy are in English.
+- Do not modify `legacy/`, `eval/` or `design/` contents uploaded by team members. Read them, use them, but leave them as they are.
+
+## Commands
+
+Requires Node 20.9+ (CI uses Node 22).
+
+```bash
+npm install          # install dependencies
+cp .env.example .env.local   # then fill in values (never commit)
+npm run dev          # dev server on http://localhost:3000
+npm run build        # production build
+npm run lint         # ESLint
+npm run typecheck    # generate Next route types, then tsc --noEmit
+npm test             # Vitest unit tests (src/**/*.test.ts)
+npm run test:e2e     # Playwright end-to-end test (starts the dev server itself)
+                     # first run: npx playwright install chromium
+                     # or set PLAYWRIGHT_CHROMIUM_PATH to an existing Chromium binary
+```
+
+CI (`.github/workflows/ci.yml`) runs lint, typecheck and unit tests on every pull request.
+
+Health check: `GET /api/health` returns `{"ok": true}`.
+
+## Environment variables
+
+Listed in `.env.example`: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ANTHROPIC_API_KEY, AI_MODEL, GOOGLE_PLACES_API_KEY, NEXT_PUBLIC_GOOGLE_MAPS_KEY, CAPTURE_CODE_PEPPER, ADMIN_EMAILS. Only `NEXT_PUBLIC_*` values may reach the browser.
+
+## MISSING INPUTS RULE
+
+Team members are still uploading their work. A missing input never stops a session. When something a session expects is not there:
+1. Reserve its slot: create the expected folder or file with a short README or template saying what belongs there, who owns it and the exact file names and format expected. Reserved slots: legacy/ (Amanda: capture.py, test_server.py), eval/labeled_saves.csv (Melia: url, category, subcategory), design/ (Deborah: PNG exports of her screens), docs/category-rules.md (Chloe: borderline examples), and any environment variable that is not set.
+2. Build everything else normally, using the fallback described in the prompt, and keep the code path that will use the missing input in place so that dropping the file in later needs no code change (or one clearly marked change).
+3. Record it in MISSING.md at the repo root, one row per item: what is missing, owner, the reserved path, what was used instead, and what to rerun once it arrives. Remove a row when its item arrives and has been used.
+4. End every session's report with the current contents of MISSING.md, so the lead knows exactly what is still waiting and where it goes.
+
+## Build log
+
+Each session appends one entry: date, branch, what it built, what it left open.
+
+### 2026-11-17 — v1/01-scaffold
+
+Built:
+- Next.js 16 (App Router, TypeScript, Tailwind 4) scaffold at the repo root, ESLint, Vitest, Playwright.
+- Placeholder home page ("Linko") and `GET /api/health` -> `{ok: true}`.
+- `src/lib/taxonomy.ts`: locked category/subcategory lists with type guards and tests.
+- `.env.example` with all nine variables; `.env*` git-ignored except `.env.example`.
+- GitHub Actions CI: lint, typecheck, unit tests on every pull request.
+- Reserved slots for missing inputs (legacy/, eval/, design/, docs/category-rules.md) and MISSING.md.
+- One Playwright smoke test (`e2e/smoke.spec.ts`), not run in CI.
+
+Left open:
+- Nothing from the team had been uploaded yet (the repo was empty); see MISSING.md.
+- No Supabase schema, auth, capture endpoint, classification, Places lookup or UI tabs yet.
+- No environment variables are set anywhere yet; Vercel project not linked from this session.
+- The Playwright smoke test is a placeholder for the real capture-to-visible end-to-end test.
