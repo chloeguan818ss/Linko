@@ -4,7 +4,8 @@ One row per item still missing. Remove a row once the item has arrived and has b
 
 | What is missing | Owner | Reserved path | Used instead | Rerun when it arrives |
 | --- | --- | --- | --- | --- |
-| Legacy prototype `capture.py`, `test_server.py` | Amanda | `legacy/` (see `legacy/README.md`) | Nothing yet; capture will be built from the brief (POST /api/capture with {link, code, note}) | Compare `/api/capture` behaviour against `legacy/capture.py`; port any cases from `test_server.py` into Vitest |
+| Legacy prototype `capture.py`, `test_server.py` | Amanda | `legacy/` (see `legacy/README.md`) | `/api/capture` built from the brief's description of her findings; hand-written HTML fixtures in `tests/fixtures/` | Diff `src/lib/capture/` (headers in `preview-request.ts`, cleaning in `url.ts`, parsing in `read-link.ts`) against `capture.py`; port `test_server.py` cases into `src/lib/capture/*.test.ts` |
+| Real Instagram/TikTok responses for her 9 links | Amanda | `tests/fixtures/live-*.html` (written by `npm run smoke:capture -- --save-html <url>`) | Hand-written fixtures; live sites were unreachable from the build environment | Run `npm run smoke:capture -- --save-html <9 links>`, check fields, add the saved pages as test fixtures |
 | Labeled eval set `labeled_saves.csv` (url, category, subcategory) | Melia | `eval/labeled_saves.csv` (format in `eval/README.md`) | Format-only sample `eval/labeled_saves.example.csv` (not for scoring) | Run the category accuracy eval (target 85%+) once the classifier exists |
 | Screen designs (PNG exports) | Deborah | `design/` (names in `design/README.md`) | Plain mobile-first Tailwind placeholder UI | Restyle Recent Saves, Map, Things to Learn to match the PNGs |
 | Borderline category examples | Chloe | `docs/category-rules.md` (template in place) | Locked rules from CLAUDE.md only | Re-run the classifier tests and the eval after the examples are added to the prompt |

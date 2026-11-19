@@ -56,6 +56,7 @@ npm run db:reset     # re-apply all migrations to an empty local database
 npm run db:types     # regenerate src/lib/database.types.ts from the local database
 npm run test:rls     # RLS integration test against local Supabase
 npm run test:integration  # all integration tests (tests/integration) against local Supabase
+npm run smoke:capture -- <url>  # real fetch of an Instagram/TikTok link, prints what was read
 npm run test:e2e     # Playwright end-to-end test (starts the dev server itself)
                      # first run: npx playwright install chromium
                      # or set PLAYWRIGHT_CHROMIUM_PATH to an existing Chromium binary
@@ -92,6 +93,15 @@ Supabase dashboard (hosted project):
 2. Authentication > URL Configuration: Site URL = the Vercel URL; Redirect URLs = `https://<vercel-url>/auth/callback` and `http://localhost:3000/auth/callback`.
 
 Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=...` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=...`), run `npm run db:stop && npm run db:start`, fill `.env.local` from `npx supabase status` plus a long random `CAPTURE_CODE_PEPPER`, then `npm run dev` and open http://localhost:3000.
+
+## Capture
+
+- `POST /api/capture` (`src/app/api/capture/route.ts`): validates, finds the member by code, rate-limits (60/hour), dedupes on `(user, source_app, post_id)`, inserts a `processing` row and answers at once; the post is read after the response with `after()`.
+- `processItem(id)` (`src/lib/capture/process-item.ts`) is a list of named steps (`PIPELINE`). Add new steps there (classify, place lookup). A failed read is `needs_input`, never a server error; an exception is `failed` with the step name and message.
+- How Linko asks Instagram/TikTok for a post is decided in ONE function: `previewRequestHeaders()` in `src/lib/capture/preview-request.ts` (link-preview bot user agent, public og: tags only).
+- All outbound fetches of user-supplied URLs go through `safeFetch` (`src/lib/capture/safe-fetch.ts`): http(s) only, no private/local addresses (checked at connect time, every redirect), max 5 redirects, 2 MB, 8 s.
+- `saved_items_view` (and `effectiveStatus()` in TS) shows rows stuck in `processing` for over 2 minutes as `needs_input`. Read lists from the view.
+- Shortcut setup: `docs/shortcut.md`.
 
 ## MISSING INPUTS RULE
 
@@ -151,3 +161,19 @@ Built:
 Left open:
 - Real Google sign-in not exercised (no OAuth client yet; Google not reachable from the build environment). The flow was checked up to the Supabase authorize redirect, and the signed-in part with an injected session.
 - Home page is still a placeholder (Recent Saves comes later).
+
+### 2026-11-17 — v1/04-capture
+
+Built:
+- `legacy/` was still empty, so capture was built from the brief's description of Amanda's findings, not ported from her code.
+- `POST /api/capture`: 400 (missing/invalid input, no URL), 401 (unknown code), 429 (60/hour), duplicate -> existing id with "Already in Linko", else insert `processing` and `{ok, id, message: "Saved to Linko"}`; reading continues in `after()`. Non-Instagram/TikTok links: `source_app other`, `needs_input` "unsupported source" (Xiaohongshu is recognized but stored as other).
+- Link reading (`src/lib/capture/`): first-URL extraction, tracking removal, app detection, post id and TikTok handle parsing, short-link following, og: tag parsing (Instagram: author, handle, caption, image, post id; TikTok: author, image, no caption), missing/generic og:title = "no preview data".
+- `safeFetch` with SSRF guard (DNS checked at connect, IP literals, IPv4-mapped IPv6), 5 redirects, 2 MB, 8 s, gzip/br.
+- `processItem` pipeline (`read_link` step + final status rule); late duplicates (short link resolves to a saved post) delete the new row. `POST /api/items/[id]/reprocess` for the owner.
+- Migration `20261117090000_saved_items_view.sql`: `saved_items_view` with `effective_status`/`effective_error` (stuck > 2 min -> needs_input).
+- `npm run smoke:capture -- <url>` (with `--save-html` to save real fixtures), `docs/shortcut.md`, unit tests with hand-written fixtures, integration tests for `processItem` and the view.
+
+Left open:
+- Real Instagram/TikTok responses were never fetched (both blocked in the build environment). The og: parsing follows the described shapes; fixtures are hand-written. Amanda should run `npm run smoke:capture -- --save-html <her 9 links>` and the parsing should be checked against those pages.
+- The rate limit is a simple count (a burst of parallel requests can slip a few over 60).
+- `safeFetch` ignores HTTP(S)_PROXY by design (the address check must see the real address).
