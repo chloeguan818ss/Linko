@@ -19,6 +19,10 @@ https://www.tiktok.com/@someone/video/123,learn,recipe
 
 Rules: food with an address is `place`; a recipe is `learn` / `recipe`. "food" is never a category.
 
+`eval/labeled_saves.csv` currently holds only the header row (template). Add one row per labeled save below it.
+
+Run the eval with `npm run eval` (needs `ANTHROPIC_API_KEY` and `AI_MODEL`). It writes `eval/report.md` and caches captured posts in `eval/cache/` (git-ignored).
+
 This file measures the success number "AI category accuracy 85% or higher". `labeled_saves.example.csv` shows the format; it is not real data and must not be used for scoring.
 
 Sessions never modify files in this folder once they are uploaded.

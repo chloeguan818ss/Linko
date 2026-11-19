@@ -90,3 +90,70 @@ describe("processItem (local Supabase)", () => {
     expect(byId[fresh]).toMatchObject({ effective_status: "processing" });
   });
 });
+
+describe("processItem classify step (local Supabase, AI mocked)", () => {
+  const db = adminClient();
+  let user: Awaited<ReturnType<typeof createSignedInUser>>;
+  const classification = {
+    category: "learn" as const,
+    subcategory: "recipe" as const,
+    topic: "strawberry cake",
+    place_name: null,
+    location_hint: "Brooklyn",
+    summary: "Bakery shows its strawberry cake recipe",
+    search_keywords: ["strawberry cake", "cake", "recipe", "baking", "dessert"],
+    needs_others: false,
+    confidence: 0.9,
+  };
+  const readOk = async () => ({ ok: true as const, fields: fields({ post_id: crypto.randomUUID(), title: "Cake", image_url: "https://img" }) });
+  const insert = async (over: Record<string, unknown> = {}) =>
+    (await db.from("saved_items").insert({ user_id: user.id, source_url: "https://www.instagram.com/p/C/", source_app: "instagram", ...over }).select("id").single()).data!.id;
+  const get = async (id: string) => (await db.from("saved_items").select("*").eq("id", id).single()).data!;
+
+  beforeAll(async () => {
+    user = await createSignedInUser("classify");
+  });
+  afterAll(async () => {
+    if (user) await deleteUser(user.id);
+  });
+
+  it("writes the AI fields, ai_category equal to category, and marks ready", async () => {
+    const id = await insert();
+    await processItem(id, { db, readLink: readOk, classify: async () => ({ kind: "classified", classification, model: "m", usedImage: true }) });
+    expect(await get(id)).toMatchObject({
+      capture_status: "ready", category: "learn", ai_category: "learn", subcategory: "recipe", topic: "strawberry cake",
+      summary: "Bakery shows its strawberry cake recipe", ai_confidence: 0.9, place_name: null, needs_others: false,
+      location_hint: "Brooklyn", search_keywords: classification.search_keywords,
+    });
+  });
+
+  it("low confidence: needs_input but keeps the AI's fields", async () => {
+    const id = await insert();
+    await processItem(id, { db, readLink: readOk, classify: async () => ({ kind: "classified", classification: { ...classification, confidence: 0.3 }, model: "m", usedImage: false }) });
+    expect(await get(id)).toMatchObject({ capture_status: "needs_input", capture_error: "low confidence", category: "learn", ai_confidence: 0.3 });
+  });
+
+  it("nothing to read: needs_input, no AI fields", async () => {
+    const id = await insert();
+    await processItem(id, { db, readLink: readOk, classify: async () => ({ kind: "nothing_to_read" }) });
+    expect(await get(id)).toMatchObject({ capture_status: "needs_input", capture_error: "nothing to read", category: null });
+  });
+
+  it("invalid AI output after retry: the step fails and the item is failed", async () => {
+    const id = await insert();
+    await processItem(id, { db, readLink: readOk, classify: async () => { throw new Error("invalid AI output after retry"); } });
+    expect(await get(id)).toMatchObject({ capture_status: "failed", capture_error: "classify: invalid AI output after retry" });
+  });
+
+  it("on reprocess keeps the original ai_category and a category the member confirmed", async () => {
+    const id = await insert({ category: "place", subcategory: "food", category_confirmed: true, ai_category: "place" });
+    await processItem(id, { db, readLink: readOk, classify: async () => ({ kind: "classified", classification, model: "m", usedImage: true }) });
+    expect(await get(id)).toMatchObject({ category: "place", subcategory: "food", ai_category: "place", topic: "strawberry cake" });
+  });
+
+  it("AI not configured: classify is skipped and the item is ready from capture", async () => {
+    const id = await insert();
+    await processItem(id, { db, readLink: readOk });
+    expect(await get(id)).toMatchObject({ capture_status: "ready", category: null });
+  });
+});
