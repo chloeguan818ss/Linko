@@ -28,10 +28,10 @@ export function adminDb() {
  * Creates a member with 12 seeded saves and signs the browser context in by
  * setting the @supabase/ssr session cookie (Google sign-in cannot run in tests).
  */
-export async function seededMember(context: BrowserContext, baseURL: string, label = "e2e") {
+export async function seededMember(context: BrowserContext, baseURL: string, label = "e2e", emailOverride?: string) {
   const e = localEnv();
   const admin = adminDb();
-  const email = `${label}-${Date.now()}@linko.test`;
+  const email = emailOverride ?? `${label}-${Date.now()}@linko.test`;
   const password = `pw-${crypto.randomUUID()}`;
   const { data: created, error } = await admin.auth.admin.createUser({
     email,

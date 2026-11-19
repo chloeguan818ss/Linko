@@ -22,7 +22,11 @@ export type SavesSource = {
 };
 
 export function supabaseSavesSource(): SavesSource {
-  const supabase = createClient();
+  // Created on first use, not during render: "/" is prerendered at build time.
+  let client: ReturnType<typeof createClient> | null = null;
+  const supabase = new Proxy({} as ReturnType<typeof createClient>, {
+    get: (_t, prop) => Reflect.get((client ??= createClient()), prop),
+  });
   return {
     async list() {
       const { data, error } = await supabase

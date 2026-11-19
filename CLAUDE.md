@@ -60,6 +60,7 @@ npm run smoke:capture -- <url>  # real fetch of an Instagram/TikTok link, prints
 npm run eval         # category accuracy eval: eval/labeled_saves.csv -> eval/report.md (real capture + AI)
 npm run seed:dev     # 12 realistic saves for the most recently signed-in local user (or -- --email you@x)
 npm run screenshots  # 390 px screenshots of every screen into docs/screens/ (needs db:start + dev server)
+npm run verify:prod -- <base-url> <capture-code>  # deployed check: one Instagram + one TikTok save ready in < 60 s
 npm run test:e2e     # Playwright end-to-end test (starts the dev server itself; needs db:start)
                      # first run: npx playwright install chromium
                      # or set PLAYWRIGHT_CHROMIUM_PATH to an existing Chromium binary
@@ -73,11 +74,12 @@ Health check: `GET /api/health` returns `{"ok": true}`.
 
 ## Environment variables
 
-Listed in `.env.example`: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ANTHROPIC_API_KEY, AI_MODEL, GOOGLE_PLACES_API_KEY, NEXT_PUBLIC_GOOGLE_MAPS_KEY, CAPTURE_CODE_PEPPER, NEXT_PUBLIC_SHORTCUT_URL, ADMIN_EMAILS, and (local Supabase only) SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID / SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET. Only `NEXT_PUBLIC_*` values may reach the browser.
+Listed in `.env.example`: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ANTHROPIC_API_KEY, AI_MODEL, GOOGLE_PLACES_API_KEY, CRON_SECRET, NEXT_PUBLIC_GOOGLE_MAPS_KEY, NEXT_PUBLIC_GOOGLE_MAP_ID, CAPTURE_CODE_PEPPER, NEXT_PUBLIC_SHORTCUT_URL, ALLOWED_EMAILS, ADMIN_EMAILS, and (local Supabase only) SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID / SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET. Only `NEXT_PUBLIC_*` values may reach the browser. Production setup: `docs/deploy.md`.
 
 ## Auth and capture codes
 
-- Google sign-in through Supabase Auth with cookie sessions (`@supabase/ssr`). `src/proxy.ts` refreshes the session and redirects signed-out visitors to `/login`. Public paths are listed in `src/lib/supabase/public-paths.ts`: `/login`, `/auth/callback`, `/api/capture`, `/api/health`.
+- Google sign-in through Supabase Auth with cookie sessions (`@supabase/ssr`). `src/proxy.ts` refreshes the session and redirects signed-out visitors to `/login`. Public paths are listed in `src/lib/supabase/public-paths.ts`: `/login`, `/auth/callback`, `/api/capture` (and `/api/capture/status`, both authenticated by the capture code), `/api/health`, `/api/cron` (CRON_SECRET), `/manifest.webmanifest`, `/invite-only`.
+- Invite-only (`src/lib/access.ts`): `ALLOWED_EMAILS` (emails, or `@domain`) plus `ADMIN_EMAILS`. Empty list = admins only in production, everyone in development. Enforced in `src/proxy.ts` (signs out, sends to `/invite-only`), `/auth/callback` (a brand-new uninvited account is deleted, so it has no profiles row) and `/api/capture` (403 for a removed member's code).
 - Supabase clients in `src/lib/supabase/`: `client.ts` (browser), `server.ts` (user's cookies, RLS applies), `admin.ts` (service role, bypasses RLS, server only; `server-only` import plus `admin-import.test.ts` stop it reaching the browser).
 - Capture code: 12 characters from an alphabet without 0, O, 1, l, I, shown as `xxxx-xxxx-xxxx`, case-sensitive. Only `sha256(CAPTURE_CODE_PEPPER + code)` is stored. `findUserByCaptureCode()` lives in `src/lib/capture-code-store.ts`. Changing the pepper invalidates every code.
 
@@ -138,6 +140,13 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 - `/admin/metrics` and `/admin/metrics/csv`: only signed-in users whose email is in `ADMIN_EMAILS` (checked on the server, `src/lib/admin.ts`); everyone else gets 404. Read with the admin client, counts only (`src/lib/metrics/load.ts` selects no titles, captions, links, images or notes).
 - Definitions (Albert owns them): `docs/metrics.md`. Code: `src/lib/metrics/compute.ts` (pure; weeks Monday-Sunday America/Los_Angeles, member-local days for weekends and low-save flags); its fixture test holds hand-computed values. Change a definition there and in the doc together.
 - `saved_items.ready_at` is set by `processItem` the first time a save becomes ready; `bug_reports.resolved_at` marks a report closed.
+
+## Release (v1/09)
+
+- Members cannot insert saves (only `/api/capture` does, as the server), cannot write `google_place_id`/`latitude`/`longitude`/`location_confirmed` (only confirm-location), cannot choose or change an open's `opened_at`, and cannot resolve bug reports (migration `20261117140000_release_hardening.sql`).
+- `processItem` never leaves a row in `processing`: load retry, a 45 s pipeline deadline (`PIPELINE_DEADLINE_MS`) that marks the step failed, a crash wrapper in `runProcessItem`, Claude client timeout 15 s with 1 retry. `/api/capture` and reprocess have `maxDuration = 60`; reprocess answers 409 while a save is still processing.
+- Daily Vercel crons (`vercel.json`): `/api/cron/places` and `/api/health` (one database query; keeps a free Supabase project from pausing).
+- Full pipeline test: `tests/integration/pipeline.test.ts` (route + real database; link fetch, Claude and Places mocked).
 
 ## MISSING INPUTS RULE
 
@@ -281,3 +290,37 @@ Left open:
 - Speed has no history before this migration (`ready_at` null on older saves).
 - Each save is attributed to the week of `saved_at` for accuracy, speed, capture health and place matching; a correction made weeks later changes that older week's accuracy.
 - Weekend retrieval for the current week shows "weekend not reached" until Saturday, and "(so far)" during the weekend.
+
+### 2026-11-17 — v1/09-release
+
+Built:
+- Invite-only access (`ALLOWED_EMAILS`): proxy signs out uninvited sessions and shows `/invite-only`; `/auth/callback` deletes a brand-new uninvited account (no profiles row); `/api/capture` refuses a removed member's code (403).
+- Outsider review, found and fixed:
+  1. Members could insert their own `saved_items` through the public API with any column (`ai_category`, `ready_at`, `capture_status`), forging accuracy and speed. Fixed: insert revoked (only the server inserts).
+  2. Members could write `google_place_id`, `latitude`, `longitude`, `location_confirmed` directly, bypassing confirm-location (no Google check, no `place_fetched_at`, so coordinates would never expire under the 30-day rule). Fixed: those columns revoked.
+  3. Members could set `item_opens.opened_at` on insert or update, forging weekend retrieval. Fixed: only `saved_item_id` insertable, no updates.
+  4. Members could set `bug_reports.resolved_at`/`created_at` and edit reports. Fixed: only `page` and `message` insertable; message length capped at 4000.
+  5. The member-typed place search went into the URL (`?q=`), which lands in request logs. Fixed: typed searches are POSTed.
+  6. A save could stay in `processing` for good: a failed row load, a crash before the pipeline (e.g. missing env var), a function killed by the platform time limit, or the Claude SDK's 10-minute default timeout. Fixed: load retry, 45 s deadline that marks the step failed, crash wrapper, Claude timeout 15 s / 1 retry, `maxDuration = 60`.
+  7. Reprocess could be called repeatedly while a save was processing, each run calling the Claude API. Fixed: 409 while processing.
+  8. The production build failed when `NEXT_PUBLIC_SUPABASE_*` were missing at build time (the Saves screen created its client during prerender). Fixed: client created on first use; the build now passes with and without environment variables.
+  Checked and found fine: the service-role client is only reachable from server files (`server-only` + test), every item route checks the owner through RLS before using the service role, the admin pages check `ADMIN_EMAILS` on the server, logs carry ids, statuses, timings and error codes only (no codes, keys or post content).
+- Full pipeline test (route + local database, link fetch / Claude / Places mocked): ready with category, summary, keywords and place id; same share twice = one row; unreadable link -> needs_input; AI error -> failed; Places error -> ready without location; removed member -> 403.
+- `/api/health` runs one database query; daily Vercel crons for it and for places; `maxDuration = 60` on capture and reprocess.
+- `POST /api/capture/status` (capture-code authenticated, own saves only) and `npm run verify:prod`. Run against the local server only: both saves ended `needs_input` because Instagram and TikTok are unreachable from the build environment; no deployed URL existed.
+- `docs/deploy.md`, `docs/TESTING.md`, README rewritten.
+
+Known limits (all sessions):
+- Not yet deployed: no Vercel project, domain, hosted migrations or production keys; `verify:prod` has never run against a deployment.
+- Instagram, TikTok, Google Places, Google Maps and the Claude API were never reached from the build environment. Link parsing uses hand-written fixtures; AI and Places are tested with mocks only; embeds and the real map were never seen. The accuracy eval has never run (no labeled rows, no key): there is no accuracy number yet.
+- Reading posts relies on public link previews (a link-preview user agent); Instagram/TikTok can stop serving them at any time. Private, deleted or age-restricted posts cannot be read. TikTok previews have no caption.
+- Only Instagram and TikTok are read; other links need the member to describe them.
+- Real Google sign-in has not been exercised end to end (no OAuth client yet).
+- AI: no temperature control on current models; refusals mark the save failed (no fallback model); the category rules' borderline examples are provisional until Chloe confirms them.
+- Places: coordinates are kept at most 30 days and refreshed by the daily job; addresses, prices and hours are fetched live and need `GOOGLE_PLACES_API_KEY`; 300 Places calls a day, after which saves wait for the next day's job. Google attribution is text, not the official logo.
+- Vercel details written from memory (vercel.com unreachable): the cron `Authorization: Bearer CRON_SECRET` header, cron limits per plan, and whether the plan allows `maxDuration = 60`.
+- Supabase free projects pause after a week without activity; the daily health cron should prevent it, unverified until deployed.
+- Design is a grayscale placeholder (Deborah's designs not uploaded); no dark theme; Instagram embed version "14" unverified.
+- Metrics: speed has no history before `ready_at` existed; corrections change the week the save was made; weekend retrieval for the current week is partial until Sunday ends; time-to-plan is measured by stopwatch, not by the app.
+- Rate limit is a simple count (parallel bursts can exceed 60/hour slightly). Integration and end-to-end tests need Docker and are not in CI.
+- A member removed from `ALLOWED_EMAILS` keeps their data (only signed out and blocked); delete them in Supabase if needed.

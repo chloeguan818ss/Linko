@@ -1,4 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isAllowedEmail } from "@/lib/access";
+import { removeUninvitedUser } from "@/lib/access-server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 // Google -> Supabase -> here with ?code=... Exchange it for a cookie session,
@@ -11,6 +14,13 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error || !data.user) return NextResponse.redirect(`${origin}/login?error=exchange_failed`);
+
+  // Invite-only: sign out, and remove a brand-new uninvited account (and so its profiles row).
+  if (!isAllowedEmail(data.user.email)) {
+    await supabase.auth.signOut();
+    await removeUninvitedUser(createAdminClient(), data.user.id);
+    return NextResponse.redirect(`${origin}/invite-only`);
+  }
 
   const { data: profile } = await supabase
     .from("profiles")

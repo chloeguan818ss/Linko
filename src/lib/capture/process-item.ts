@@ -11,6 +11,8 @@ type Db = SupabaseClient<Database>;
 
 export type PipelineDeps = {
   db: Db;
+  /** Whole-pipeline time limit; a step still running then fails the item. Default 45 s (route maxDuration is 60 s). */
+  deadlineMs?: number;
   readLink: (url: string) => Promise<ReadResult>;
   /** Omitted when the AI is not configured: the classify step is skipped. */
   classify?: (input: ClassifyInput) => Promise<ClassifyResult>;
@@ -169,9 +171,22 @@ function finalStatus(ctx: PipelineContext): { status: "ready" | "needs_input" | 
   return { status: "needs_input", error: "no preview data" };
 }
 
+export const PIPELINE_DEADLINE_MS = 45_000;
+
+class StepTimeout extends Error {}
+
+function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new StepTimeout(`timed out after ${Math.round(ms / 1000)} s`)), Math.max(0, ms));
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
 /**
- * Runs the pipeline for one saved item and writes the result. Never throws:
- * an unexpected exception marks the item failed with the error text.
+ * Runs the pipeline for one saved item and writes the result. Never throws and
+ * never leaves the row in "processing": an exception or the deadline marks the
+ * item failed with the step name and error text.
  */
 export async function processItem(
   id: string,
@@ -179,8 +194,15 @@ export async function processItem(
   steps: PipelineStep[] = PIPELINE,
 ): Promise<ProcessResult> {
   const started = Date.now();
-  const { data: item, error: loadError } = await deps.db.from("saved_items").select("*").eq("id", id).maybeSingle();
-  if (loadError || !item) return { status: "not_found" };
+  const deadline = started + (deps.deadlineMs ?? PIPELINE_DEADLINE_MS);
+  let loaded = await deps.db.from("saved_items").select("*").eq("id", id).maybeSingle();
+  if (loaded.error) loaded = await deps.db.from("saved_items").select("*").eq("id", id).maybeSingle(); // one retry
+  const item = loaded.data;
+  if (loaded.error) {
+    await markFailed(deps.db, id, `load: ${loaded.error.message}`);
+    return { status: "failed", error: loaded.error.message };
+  }
+  if (!item) return { status: "not_found" };
 
   const ctx: PipelineContext = { item, patch: {}, stop: null };
   let result: { status: "ready" | "needs_input" | "failed"; error: string | null };
@@ -188,7 +210,7 @@ export async function processItem(
   try {
     for (const step of steps) {
       failedStep = step.name;
-      await step.run(ctx, deps);
+      await withDeadline(step.run(ctx, deps), deadline - Date.now());
       if (ctx.stop) break;
     }
     failedStep = null;
@@ -234,6 +256,15 @@ export async function processItem(
   }
   log({ id, status: result.status, app: ctx.patch.source_app ?? item.source_app, ms: Date.now() - started });
   return result;
+}
+
+/** Last resort: never leave a row in processing. Errors only, no post content. */
+export async function markFailed(db: Db, id: string, error: string) {
+  await db
+    .from("saved_items")
+    .update({ capture_status: "failed", capture_error: error.slice(0, 500) })
+    .eq("id", id)
+    .eq("capture_status", "processing");
 }
 
 /** One line per processed item. Ids and status only, never post content or codes. */

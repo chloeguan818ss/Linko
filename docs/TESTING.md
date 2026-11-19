@@ -1,0 +1,51 @@
+# Testing Linko (Thanksgiving test)
+
+Thank you for testing. Linko saves places and ideas you share from Instagram and TikTok so you can find them again when you have free time.
+
+## Set up in 5 minutes (on your iPhone)
+
+1. Open the Linko link the team sent you in **Safari** and tap **Continue with Google**. Use the Google account you gave the team; other accounts see "Linko is invite-only".
+2. You land on **Setup**. Tap **Generate my code** and **Copy**. The code is shown only once (you can reset it later).
+3. Tap the Shortcut link, then **Add Shortcut**, and paste your code when asked.
+4. In Instagram or TikTok, open a post, tap **Share**, then **More**, then **Save to Linko**. The Setup page turns green when the save arrives.
+5. In Safari tap **Share**, then **Add to Home Screen**, so Linko opens like an app.
+
+## The daily ask, from Thursday Nov 19
+
+- Save **at least 3 real posts** you would actually like to come back to.
+- **Open Linko once** a day (weekends count most).
+- On each new save, tap **Looks right** or **Wrong category** (and pick the right one). This is how we measure the AI.
+
+## Run this checklist once
+
+| # | Try this | Expect |
+| --- | --- | --- |
+| 1 | Share an Instagram **reel** | Appears in Saves within a minute with a summary and category |
+| 2 | Share an Instagram **photo post** | Same |
+| 3 | Share a TikTok **video** | Same |
+| 4 | Share a TikTok **photo post** | Same |
+| 5 | Share the **same post twice** | The Shortcut says "Already in Linko"; only one save |
+| 6 | Share a link from **another app or website** | Saved with "Needs input"; paste what it is and tap Try again |
+| 7 | Save something on **mobile data** | Works |
+| 8 | Save something on **campus Wi-Fi** | Works |
+| 9 | **Search** with a word that is not in the title (e.g. the dish or the neighborhood) | The save is found |
+| 10 | Open a **place**, tap **Confirm location**, pick the right one, then **Directions** | Google Maps opens at that place |
+
+## Reporting a problem
+
+In Linko, tap the **⋮ menu** (top right), then **Report a problem**. It records the page you were on. Please write:
+- what you did (e.g. "shared a TikTok photo post"),
+- what you expected and what happened instead,
+- roughly when (so we can find it), and whether you were on Wi-Fi or mobile data.
+
+## Known limits (please don't report these)
+
+- **Some posts can't be read.** Linko only reads the public preview of a post (it never logs in to Instagram or TikTok). Private, deleted or age-restricted posts, and some posts the apps hide from previews, show "Needs input": paste the caption or say what it is, then tap Try again. Instagram and TikTok can change this without warning.
+- **TikTok gives no caption**, so TikTok saves are sorted from the author, the cover image and your note. Adding a note in the Shortcut helps.
+- **Only Instagram and TikTok** are read. Other links are kept but need you to say what they are.
+- **The AI can be wrong**, which is why we ask you to confirm. Saves it is unsure about show "Needs input".
+- **Places**: Linko suggests a location, but only shows a place on the Map once you confirm it. Opening hours appear when Google has them.
+- **The post itself** (the embedded video or photo) sometimes does not load; you then see the saved card and an "Open original" button.
+- **Saves take up to a minute** to be sorted. A save still "reading" after 2 minutes shows "Needs input".
+- **No dark mode**, and the design is a first version (the final design is coming).
+- At most **60 saves an hour** per person.
