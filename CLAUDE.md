@@ -58,7 +58,9 @@ npm run test:rls     # RLS integration test against local Supabase
 npm run test:integration  # all integration tests (tests/integration) against local Supabase
 npm run smoke:capture -- <url>  # real fetch of an Instagram/TikTok link, prints what was read
 npm run eval         # category accuracy eval: eval/labeled_saves.csv -> eval/report.md (real capture + AI)
-npm run test:e2e     # Playwright end-to-end test (starts the dev server itself)
+npm run seed:dev     # 12 realistic saves for the most recently signed-in local user (or -- --email you@x)
+npm run screenshots  # 390 px screenshots of every screen into docs/screens/ (needs db:start + dev server)
+npm run test:e2e     # Playwright end-to-end test (starts the dev server itself; needs db:start)
                      # first run: npx playwright install chromium
                      # or set PLAYWRIGHT_CHROMIUM_PATH to an existing Chromium binary
 ```
@@ -119,6 +121,17 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 - Daily cap: 300 Places calls per America/Los_Angeles day across all instances (`use_places_call` in Postgres). Capped lookups leave the item `ready` with no location ("Needs a location"); the daily job retries them.
 - `locate` step in `processItem` after `classify`: only for `category = place` with a `place_name`, never over a location the member confirmed. Owner routes: `GET /api/items/[id]/place-candidates[?q=]`, `POST /api/items/[id]/confirm-location {google_place_id}`, `GET /api/items/[id]/place` (live details).
 - `saved_items_view.needs_location` = a place save without coordinates.
+
+## Website (screens)
+
+- Routes in `src/app/(app)/`: `/` Saves (search + Recent Saves), `/items/[id]` detail, `/map`, `/learn`; shared header menu (Setup, Report a problem, Sign out) and bottom tab bar. `/setup` and `/login` sit outside that layout.
+- All data is read with the member's own Supabase client (browser `src/lib/supabase/client.ts`, server `server.ts`), so RLS applies. Lists read `saved_items_view`.
+- Search: `search_saved_items(q)` in Postgres (migration `20261117120000_search.sql`): every word becomes a prefix match (`cream pu` -> `'cream':* & 'pu':*`) on `search_tsv`, ranked, 50 rows, security invoker.
+- Opening a detail screen records one `item_opens` row and `last_opened_at` per visit (client effect guarded by a ref; a reload is a new visit). Weekend retrieval is computed from `item_opens`.
+- Embeds: TikTok Embed Player `https://www.tiktok.com/player/v1/{id}` (ready on its `onPlayerReady` postMessage); Instagram standard embed (blockquote + `instagram.com/embed.js`). Not ready in 4 s or another source -> saved card with "Open original".
+- Map: Maps JavaScript API (`NEXT_PUBLIC_GOOGLE_MAPS_KEY`, advanced markers with `NEXT_PUBLIC_GOOGLE_MAP_ID`, falls back to Google's test-only `DEMO_MAP_ID`). Pins only for `location_confirmed` places; centered on San Diego when there are none.
+- Style: `design/` was empty, so plain grayscale + one accent (`--color-accent`, teal) in `src/app/globals.css`; no dark theme yet. Tap targets >= 44 px. Screenshots for review: `docs/screens/`.
+- "Try again" on a needs-input save writes the member's text to `caption` (or `user_note` if there is a caption) and reprocesses; `read_link` never overwrites member text with an empty read and lets classify run on it.
 
 ## MISSING INPUTS RULE
 
@@ -227,3 +240,24 @@ Left open:
 - Vercel Cron's `Authorization: Bearer CRON_SECRET` convention and the `vercel.json` "crons" format are from memory; vercel.com was not reachable to re-check. Verify after the first deploy (Vercel dashboard > Cron Jobs) or call the route by hand with the header.
 - Showing Google data requires Google attribution (Google logo when shown without a Google Map). The UI sessions must add it.
 - No UI yet for "Needs a location", choosing a candidate, or the detail screen.
+
+### 2026-11-17 — v1/07-website
+
+Built:
+- `design/` was still empty: screens built from the brief in plain grayscale with one teal accent.
+- Saves (home) with live search (debounced), filter chips, skeleton cards and 5 s refresh while processing, "Needs input" badges, loading/empty/error states (empty tells a new member to finish /setup).
+- Item detail: TikTok/Instagram embeds with 4 s fallback to the saved card (embed docs checked on developers.tiktok.com and developers.facebook.com), summary, Wrong category / Looks right (never touches ai_category), editable note, original link, place section (live address and today's hours, Confirm location with up to 3 candidates and a search box, Directions disabled until confirmed), needs-input box with Try again, Mark done, Delete with confirm, one open recorded per visit.
+- Map with confirmed pins, fit to pins or San Diego, "Needs a location (n)" strip; Learn grouped by subcategory with Want to / In progress / Done.
+- Header menu (Setup, Report a problem -> bug_reports with the page, Sign out), web app manifest + icons (standalone).
+- Migration `20261117120000_search.sql` (`prefix_tsquery`, `search_saved_items`).
+- `read_link` change: member-supplied text survives a failed read and is classified.
+- `npm run seed:dev` (12 saves), `npm run screenshots` -> `docs/screens/` (9 screenshots at 390 px), shared seed data `scripts/seed-data.ts`.
+- Tests: component tests for search and the wrong-category flow (jsdom + Testing Library), search SQL integration tests ("cream puffs", "cream pu", "chicken rice", other members excluded), one Playwright test (search -> open records exactly one open -> category change persists, ai_category unchanged). The Playwright test replaced the scaffold's smoke test.
+- New hosts on the "linko" environment: developers.tiktok.com, developers.facebook.com (docs only).
+
+Left open:
+- Embeds, the real map and live place details were not seen working: Instagram, TikTok and Google are unreachable from the build environment and no Maps/Places keys are set. The fallbacks were seen working.
+- Instagram embed uses `data-instgrm-version="14"`; Meta's page did not state the current version.
+- Google attribution: place details show the text "Place details from Google"; Google's guidelines ask for the Google logo when Places data is shown without a Google Map. Add the official logo asset.
+- Weekend retrieval metric: the data is recorded (`item_opens`), the admin/metrics page is not built yet.
+- No dark theme; the `dark:` classes on /login and /setup are inert.
