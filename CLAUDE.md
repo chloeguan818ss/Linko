@@ -69,7 +69,29 @@ Health check: `GET /api/health` returns `{"ok": true}`.
 
 ## Environment variables
 
-Listed in `.env.example`: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ANTHROPIC_API_KEY, AI_MODEL, GOOGLE_PLACES_API_KEY, NEXT_PUBLIC_GOOGLE_MAPS_KEY, CAPTURE_CODE_PEPPER, ADMIN_EMAILS. Only `NEXT_PUBLIC_*` values may reach the browser.
+Listed in `.env.example`: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ANTHROPIC_API_KEY, AI_MODEL, GOOGLE_PLACES_API_KEY, NEXT_PUBLIC_GOOGLE_MAPS_KEY, CAPTURE_CODE_PEPPER, NEXT_PUBLIC_SHORTCUT_URL, ADMIN_EMAILS, and (local Supabase only) SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID / SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET. Only `NEXT_PUBLIC_*` values may reach the browser.
+
+## Auth and capture codes
+
+- Google sign-in through Supabase Auth with cookie sessions (`@supabase/ssr`). `src/proxy.ts` refreshes the session and redirects signed-out visitors to `/login`. Public paths are listed in `src/lib/supabase/public-paths.ts`: `/login`, `/auth/callback`, `/api/capture`, `/api/health`.
+- Supabase clients in `src/lib/supabase/`: `client.ts` (browser), `server.ts` (user's cookies, RLS applies), `admin.ts` (service role, bypasses RLS, server only; `server-only` import plus `admin-import.test.ts` stop it reaching the browser).
+- Capture code: 12 characters from an alphabet without 0, O, 1, l, I, shown as `xxxx-xxxx-xxxx`, case-sensitive. Only `sha256(CAPTURE_CODE_PEPPER + code)` is stored. `findUserByCaptureCode()` lives in `src/lib/capture-code-store.ts`. Changing the pepper invalidates every code.
+
+### Google sign-in setup (a person must do this; it cannot be done from code)
+
+Google Cloud Console > APIs & Services:
+1. OAuth consent screen: External, app name "Linko", add the team and testers as test users (the app stays in Testing; it is not public).
+2. Credentials > Create OAuth client ID > Web application.
+   - Authorized JavaScript origins: `http://localhost:3000` and the Vercel URL (for example `https://linko.vercel.app`).
+   - Authorized redirect URIs (these point at Supabase, not at Next.js):
+     - `https://<project-ref>.supabase.co/auth/v1/callback` (hosted)
+     - `http://127.0.0.1:54321/auth/v1/callback` (local Supabase)
+
+Supabase dashboard (hosted project):
+1. Authentication > Sign In / Providers > Google: enable, paste the client ID and secret.
+2. Authentication > URL Configuration: Site URL = the Vercel URL; Redirect URLs = `https://<vercel-url>/auth/callback` and `http://localhost:3000/auth/callback`.
+
+Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=...` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=...`), run `npm run db:stop && npm run db:start`, fill `.env.local` from `npx supabase status` plus a long random `CAPTURE_CODE_PEPPER`, then `npm run dev` and open http://localhost:3000.
 
 ## MISSING INPUTS RULE
 
@@ -115,3 +137,17 @@ Left open:
 - Migrations not yet pushed to the hosted project (Albert; needs the project ref and database password).
 - `database.types.ts` is unformatted CLI output (no formatter added).
 - Integration tests are not in CI (they need Docker and a local Supabase).
+
+### 2026-11-17 — v1/03-auth
+
+Built:
+- Google sign-in via Supabase Auth with cookie sessions: `/login`, `/auth/callback` (PKCE code exchange), `POST /auth/signout`. `src/proxy.ts` (Next 16's renamed middleware) guards every page except the public paths; signed-out API calls get 401 JSON.
+- `src/lib/supabase/{client,server,admin}.ts`; the admin client imports `server-only` and `admin-import.test.ts` fails if any "use client" file reaches it, directly or transitively.
+- Capture codes (`src/lib/capture-code.ts`, `src/lib/capture-code-store.ts`): generation, normalization, sha256 with pepper, `findUserByCaptureCode`. Server function `createCaptureCode` writes the hash with the admin client (signed-in users cannot write that column).
+- `/setup`: 4 steps (generate/reset code shown once with Copy, Shortcut link from `NEXT_PUBLIC_SHORTCUT_URL`, live first-save status polling every 3 s, Add to Home Screen). After sign-in: no code -> `/setup`, else `/`.
+- Turned off the scaffold's `cacheComponents`/`partialPrefetching`: every page reads cookies.
+- Local Supabase config: Google provider from env vars, redirect URLs for localhost.
+
+Left open:
+- Real Google sign-in not exercised (no OAuth client yet; Google not reachable from the build environment). The flow was checked up to the Supabase authorize redirect, and the signed-in part with an injected session.
+- Home page is still a placeholder (Recent Saves comes later).
