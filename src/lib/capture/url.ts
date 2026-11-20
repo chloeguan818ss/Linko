@@ -96,6 +96,19 @@ export function parsePostId(url: string): string | null {
   return null;
 }
 
+/**
+ * Instagram canonical post URLs (og:url) carry the handle: /<handle>/reel/<id>/.
+ * More reliable than og:description, whose wording changes with the page language.
+ */
+export function parseInstagramHandle(url: string): string | null {
+  try {
+    // ^/([A-Za-z0-9._]{1,30})/ = the first path segment, only if a post segment (p, reel, reels, tv) follows it
+    return new URL(url).pathname.match(/^\/([A-Za-z0-9._]{1,30})\/(?:p|reels?|tv)\//)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** TikTok full URLs carry the handle: /@handle/video/... */
 export function parseTikTokHandle(url: string): string | null {
   try {

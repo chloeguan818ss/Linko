@@ -1,7 +1,15 @@
 import { parseMetaTags } from "./og";
 import { previewRequestHeaders } from "./preview-request";
 import { safeFetch, type SafeFetchResult } from "./safe-fetch";
-import { cleanUrl, detectApp, parsePostId, parseTikTokHandle, storedSourceApp, type SourceApp } from "./url";
+import {
+  cleanUrl,
+  detectApp,
+  parseInstagramHandle,
+  parsePostId,
+  parseTikTokHandle,
+  storedSourceApp,
+  type SourceApp,
+} from "./url";
 
 export type ReadFields = {
   source_app: SourceApp;
@@ -59,8 +67,11 @@ export function readInstagramTags(tags: Record<string, string>, url: string): Re
   const titleMatch = ogTitle.match(/^(.*?) on Instagram(?::\s*["“]([\s\S]*?)["”]?\s*)?$/);
   fields.author_name = clip(titleMatch?.[1], 200);
 
+  // Handle: the canonical URL first (works in every page language), then the English description shape.
   const handleMatch = desc.match(/-\s*([A-Za-z0-9._]{1,30}) on [^:]+:\s*/) ?? desc.match(/\(@([A-Za-z0-9._]{1,30})\)/);
-  fields.author_handle = handleMatch?.[1] ?? null;
+  const ogUrl = tags["og:url"];
+  fields.author_handle =
+    (ogUrl ? parseInstagramHandle(ogUrl) : null) ?? parseInstagramHandle(url) ?? handleMatch?.[1] ?? null;
 
   const descCaption = desc.match(/:\s*["“]([\s\S]*?)["”]\.?\s*$/)?.[1];
   fields.caption = clip(descCaption ?? titleMatch?.[2] ?? null, 5000);
@@ -79,6 +90,7 @@ export function readInstagramTags(tags: Record<string, string>, url: string): Re
 /**
  * TikTok og: shapes: author and image, but no caption.
  *   og:title = `Author Name on TikTok` | `TikTok · Author Name` | `Author Name (@handle) | TikTok`
+ *              | `TikTok · Author Name · Watch the full video now!` (seen live 2026-11-19; the tail is dropped)
  * The handle comes from the full URL (/@handle/video/<id>).
  */
 export function readTikTokTags(tags: Record<string, string>, url: string): ReadFields {
@@ -87,7 +99,8 @@ export function readTikTokTags(tags: Record<string, string>, url: string): ReadF
   const name =
     ogTitle.match(/^(.*?)\s*\(@[^)]+\)\s*[|·-]\s*TikTok/i)?.[1] ??
     ogTitle.match(/^(.*?) on TikTok$/i)?.[1] ??
-    ogTitle.match(/^TikTok\s*[·|-]\s*(.*)$/i)?.[1] ??
+    // (.*?) = the name, stopping before an optional " · <anything>" tail such as " · Watch the full video now!"
+    ogTitle.match(/^TikTok\s*[·|-]\s*(.*?)(?:\s+[·|]\s+.*)?$/i)?.[1] ??
     null;
   fields.author_name = clip(name, 200);
   fields.author_handle = parseTikTokHandle(url) ?? ogTitle.match(/\(@([^)]+)\)/)?.[1] ?? null;
