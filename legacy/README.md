@@ -1,7 +1,6 @@
 # legacy/ — reserved slot
 
 **Owner:** Amanda
-**Status:** waiting for upload
 
 Put the original prototype here, unchanged:
 
