@@ -42,7 +42,7 @@ async function main() {
 
     const started = Date.now();
     try {
-      const res = await safeFetch(url, { headers: previewRequestHeaders() });
+      const res = await safeFetch(cleanUrl(url), { headers: previewRequestHeaders() }); // same request as the app (readLink)
       const ms = Date.now() - started;
       console.log("http         ", res.status, `${ms} ms`, `${res.body.length} bytes${res.truncated ? " (truncated)" : ""}`);
       for (const r of res.redirects) console.log("redirect ->  ", r);
