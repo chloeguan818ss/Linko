@@ -311,7 +311,19 @@ Built:
 - `docs/deploy.md`, `docs/TESTING.md`, README rewritten.
 
 Known limits (all sessions):
-- Not yet deployed: no Vercel project, domain, hosted migrations or production keys; `verify:prod` has never run against a deployment.
+- Partially deployed: Vercel at `https://linko-tawny.vercel.app`, but Supabase (and most other) production env vars are not set; hosted migrations status unknown; `verify:prod` has never passed against the deployment.
+
+### 2026-11-25 — supabase/deploy check
+
+Checked:
+- Live site `https://linko-tawny.vercel.app`: `/` -> 503 text "Supabase is not configured. See .env.example." (`src/proxy.ts` when `NEXT_PUBLIC_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_ANON_KEY` is missing); `GET /api/health` -> `{"ok":false,"db":"not configured"}` (admin client cannot load); `/login` still 200 (public path).
+- This cloud agent has no `.env.local`, no Supabase env vars, and no Docker (local `supabase status` fails).
+- No code bug: the message is the intended fail-closed path until Albert sets the three Supabase keys on Vercel and pushes migrations.
+
+Left open:
+- Albert: Supabase Project URL + anon + service_role on Vercel, `npx supabase db push`, Auth Site URL / redirect for `https://linko-tawny.vercel.app`.
+- Team lead: remaining `.env.example` vars on Vercel, then redeploy and `npm run verify:prod`.
+- Updated `MISSING.md` rows for Supabase env and production deployment to match the live site.
 - Instagram, TikTok, Google Places, Google Maps and the Claude API were never reached from the build environment. Link parsing uses hand-written fixtures; AI and Places are tested with mocks only; embeds and the real map were never seen. The accuracy eval has never run (no labeled rows, no key): there is no accuracy number yet.
 - Reading posts relies on public link previews (a link-preview user agent); Instagram/TikTok can stop serving them at any time. Private, deleted or age-restricted posts cannot be read. TikTok previews have no caption.
 - Only Instagram and TikTok are read; other links need the member to describe them.
