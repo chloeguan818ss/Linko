@@ -1,4 +1,4 @@
-// Locked v1 taxonomy. See CLAUDE.md "Locked decisions". Do not change without the team.
+// Locked v1 taxonomy, two layers. See CLAUDE.md "Locked decisions". Do not change without the team.
 export const CATEGORIES = ["place", "learn", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
@@ -47,9 +47,24 @@ export const SUBCATEGORY_LABELS: Record<Subcategory, string> = {
   other: "Other",
 };
 
-/** Subcategories offered first for each category when a member corrects one. Any subcategory stays valid. */
-export const SUBCATEGORIES_BY_CATEGORY: Record<Category, Subcategory[]> = {
+/**
+ * Two layers (team decision 2026-11-26): every subcategory belongs to one or
+ * more categories, and a save's (category, subcategory) pair must be one of
+ * these. "other" is the fallback inside every category. The descriptions and
+ * examples the AI sees live in docs/category-rules.md ("Categories" table).
+ */
+export const SUBCATEGORIES_BY_CATEGORY: Record<Category, readonly Subcategory[]> = {
   place: ["food", "cafe", "shopping", "activity", "outdoors", "event", "other"],
-  learn: ["recipe", "tutorial", "book_show", "tip", "other"],
-  other: ["inspiration", "event", "tip", "other"],
+  learn: ["recipe", "tutorial", "tip", "book_show", "other"],
+  other: ["inspiration", "other"],
 };
+
+/** True when the subcategory belongs to the category. */
+export function isValidPair(category: unknown, subcategory: unknown): boolean {
+  return isCategory(category) && isSubcategory(subcategory) && SUBCATEGORIES_BY_CATEGORY[category].includes(subcategory);
+}
+
+/** The subcategory if it belongs to the category, otherwise that category's fallback "other". */
+export function fitSubcategory(category: Category, subcategory: unknown): Subcategory {
+  return isValidPair(category, subcategory) ? (subcategory as Subcategory) : "other";
+}

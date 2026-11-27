@@ -21,13 +21,16 @@ describe("Wrong category", () => {
     expect(await screen.findByText("Confirmed")).toBeTruthy();
   });
 
-  it("switching category offers that category's subcategories first", async () => {
+  it("switching category offers only that category's subcategories (two layers)", async () => {
     render(<WrongCategory category="place" subcategory="cafe" confirmed={false} save={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: "Wrong category" }));
     await userEvent.click(screen.getByLabelText("Learn"));
     const select = screen.getByLabelText("Subcategory") as HTMLSelectElement;
     expect(select.value).toBe("recipe");
-    expect(Array.from(select.options).slice(0, 5).map((o) => o.value)).toEqual(["recipe", "tutorial", "book_show", "tip", "other"]);
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(["recipe", "tutorial", "tip", "book_show", "other"]);
+    await userEvent.click(screen.getByLabelText("Other"));
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(["inspiration", "other"]);
+    expect(select.value).toBe("inspiration");
   });
 
   it('"Looks right" only confirms', async () => {

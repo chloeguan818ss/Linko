@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { safeFetch } from "@/lib/capture/safe-fetch";
 import { buildSystemPrompt, loadCategoryRules } from "./prompt";
 import { ClassificationOutputFormat, ClassificationSchema, type Classification } from "./schema";
+import { fitSubcategory, isValidPair } from "@/lib/taxonomy";
 
 export type ClassifyInput = {
   source_app: string | null;
@@ -77,7 +78,7 @@ export async function classifyItem(input: ClassifyInput, deps: ClassifyDeps = {}
 
   // 15 s per request and one SDK retry: two attempts still fit the pipeline's 45 s deadline.
   const client = deps.client ?? new Anthropic({ timeout: 15_000, maxRetries: 1 });
-  const { rules, examples } = loadCategoryRules();
+  const { rules, examples, categories } = loadCategoryRules();
   const content: Anthropic.ContentBlockParam[] = [];
   if (image) content.push({ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } });
   content.push({ type: "text", text: `${postText(input)}\n\nSort this saved post.` });
@@ -92,7 +93,7 @@ export async function classifyItem(input: ClassifyInput, deps: ClassifyDeps = {}
       response = await client.messages.parse({
         model,
         max_tokens: 4096,
-        system: [{ type: "text", text: buildSystemPrompt(rules, examples), cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text", text: buildSystemPrompt(rules, examples, categories), cache_control: { type: "ephemeral" } }],
         messages: [{ role: "user", content }],
         output_config: { effort: "low", format: zodOutputFormat(ClassificationOutputFormat) },
       });
@@ -124,8 +125,20 @@ export async function classifyItem(input: ClassifyInput, deps: ClassifyDeps = {}
     }
     const checked = ClassificationSchema.safeParse(response.parsed_output);
     if (checked.success) {
+      const c = checked.data;
+      // Two layers: the subcategory must belong to the category. First time, ask again;
+      // second time, keep the category (what accuracy is measured on) and fall back to "other".
+      if (!isValidPair(c.category, c.subcategory)) {
+        if (attempt === 1) {
+          lastProblem = `subcategory ${c.subcategory} is not under ${c.category}`;
+          log({ ...base, ok: false, error: "subcategory outside category" });
+          continue;
+        }
+        log({ ...base, ok: true, subcategory_fallback: true });
+        return { kind: "classified", classification: { ...c, subcategory: fitSubcategory(c.category, c.subcategory) }, model: response.model, usedImage: Boolean(image) };
+      }
       log({ ...base, ok: true });
-      return { kind: "classified", classification: checked.data, model: response.model, usedImage: Boolean(image) };
+      return { kind: "classified", classification: c, model: response.model, usedImage: Boolean(image) };
     }
     lastProblem = checked.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ").slice(0, 300);
     log({ ...base, ok: false, error: "invalid output" });

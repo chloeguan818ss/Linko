@@ -5,11 +5,10 @@ import { CategoryChip } from "@/components/chips";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
-  SUBCATEGORIES,
   SUBCATEGORIES_BY_CATEGORY,
   SUBCATEGORY_LABELS,
+  fitSubcategory,
   isCategory,
-  isSubcategory,
   type Category,
   type Subcategory,
 } from "@/lib/taxonomy";
@@ -28,11 +27,12 @@ type Props = {
 export function WrongCategory({ category, subcategory, confirmed, save }: Props) {
   const [editing, setEditing] = useState(false);
   const [cat, setCat] = useState<Category>(isCategory(category) ? category : "other");
-  const [sub, setSub] = useState<Subcategory>(isSubcategory(subcategory) ? subcategory : "other");
+  const [sub, setSub] = useState<Subcategory>(() => fitSubcategory(isCategory(category) ? category : "other", subcategory));
   const [state, setState] = useState<"idle" | "saving" | "error">("idle");
   const [done, setDone] = useState(confirmed);
 
-  const subOptions = Array.from(new Set<Subcategory>([...SUBCATEGORIES_BY_CATEGORY[cat], ...(sub && !SUBCATEGORIES_BY_CATEGORY[cat].includes(sub) ? [sub] : [])]));
+  // Two layers: only the chosen category's own subcategories can be picked.
+  const subOptions = SUBCATEGORIES_BY_CATEGORY[cat];
 
   async function run(patch: CategoryPatch) {
     setState("saving");
@@ -108,15 +108,6 @@ export function WrongCategory({ category, subcategory, confirmed, save }: Props)
                   {SUBCATEGORY_LABELS[s]}
                 </option>
               ))}
-              {SUBCATEGORIES.filter((s) => !subOptions.includes(s)).length ? (
-                <optgroup label="More">
-                  {SUBCATEGORIES.filter((s) => !subOptions.includes(s)).map((s) => (
-                    <option key={s} value={s}>
-                      {SUBCATEGORY_LABELS[s]}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
             </select>
           </label>
           <div className="flex gap-2">

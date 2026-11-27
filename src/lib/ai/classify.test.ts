@@ -108,6 +108,30 @@ describe("classifyItem", () => {
     expect(parse).toHaveBeenCalledTimes(2);
   });
 
+  it("asks again when the subcategory is not under the category (two layers)", async () => {
+    const { d, parse, logs } = deps(response({ ...valid, category: "learn", subcategory: "cafe" }), response({ ...valid, category: "learn", subcategory: "recipe" }));
+    const r = await classifyItem(input, d);
+    expect(parse).toHaveBeenCalledTimes(2);
+    expect(r.kind === "classified" && [r.classification.category, r.classification.subcategory]).toEqual(["learn", "recipe"]);
+    expect(logs[0]).toMatchObject({ ok: false, error: "subcategory outside category" });
+  });
+
+  it("keeps the category and falls back to other if the second answer still mismatches", async () => {
+    const { d, parse, logs } = deps(response({ ...valid, subcategory: "recipe" }), response({ ...valid, subcategory: "tip" }));
+    const r = await classifyItem(input, d);
+    expect(parse).toHaveBeenCalledTimes(2);
+    expect(r.kind === "classified" && [r.classification.category, r.classification.subcategory]).toEqual(["place", "other"]);
+    expect(logs[1]).toMatchObject({ ok: true, subcategory_fallback: true });
+  });
+
+  it("puts the two-layer category list in the system prompt", async () => {
+    const { d, parse } = deps(response(valid));
+    await classifyItem(input, d);
+    const system = parse.mock.calls[0][0].system[0].text as string;
+    expect(system).toContain("First decide the category");
+    expect(system).toContain("  - cafe: Coffee, tea or boba shop");
+  });
+
   it("does not retry a refusal", async () => {
     const { d, parse } = deps(response(null, "refusal"));
     await expect(classifyItem(input, d)).rejects.toThrow(/declined/);

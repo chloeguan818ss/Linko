@@ -11,14 +11,17 @@ People save places and ideas from social media but can't find them again when th
 ## Locked decisions
 
 - Categories: place, learn, other. Food with an address is a place. A recipe is learn. "Food" is a subcategory, never a category.
-- Subcategory is one of: food, cafe, shopping, activity, outdoors, event, recipe, tutorial, book_show, tip, inspiration, other.
+- Two layers (team decision 2026-11-26): the category is decided first, then a subcategory from that category's own list only:
+  - place: food, cafe, shopping, activity, outdoors, event, other
+  - learn: recipe, tutorial, tip, book_show, other
+  - other: inspiration, other
 - Home screen is Recent Saves with a search box. Map and Things to Learn are tabs.
 - Capture is an iOS Shortcut that sends POST /api/capture with JSON {link, code, note}. "code" is a private per-member code. "note" is optional.
 - Sources in v1: Instagram and TikTok. Any other link is stored with source_app = other and capture_status = needs_input.
 - No weekend plan, preferences or route export in v1. Do not build them.
 - Stay within platform rules: never log in to a platform, never scrape logged-in pages, never download videos.
 
-The category and subcategory lists live in code at `src/lib/taxonomy.ts`.
+The category and subcategory lists, and which subcategory sits under which category (`SUBCATEGORIES_BY_CATEGORY`, `isValidPair`), live in code at `src/lib/taxonomy.ts`. Their descriptions and examples live in `docs/category-rules.md`.
 
 ## Stack
 
@@ -112,7 +115,8 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 
 - `classifyItem()` in `src/lib/ai/classify.ts`: Claude Messages API via `@anthropic-ai/sdk`, model from `AI_MODEL`, cover image (under 4 MB, fetched through `safeFetch`) plus text, structured output from a zod schema (`src/lib/ai/schema.ts`), validated again with zod, one retry, then the step fails. Logs model, latency and tokens only.
 - No `temperature`: current Claude models reject sampling parameters with a 400. Consistency comes from the fixed prompt and the output schema; `effort: "low"`.
-- The rules and borderline examples are read from `docs/category-rules.md` at run time (built-in copy of the rules if the file is missing). The lead edits that file, not code, then reruns `npm run eval`.
+- The two-layer Categories table (a description and an example per category and per subcategory), the tiebreak rules and the borderline examples are read from `docs/category-rules.md` at run time (built-in copy in `src/lib/ai/prompt.ts` for anything the file lacks or if it is missing). The lead edits that file, not code, then reruns `npm run eval`.
+- The prompt lists each category with only its own subcategories and tells the model to decide the category first. A subcategory outside its category is asked again once; if the second answer still mismatches, the category is kept and the subcategory becomes `other` (logged as `subcategory_fallback`). The "Wrong category" picker offers only the chosen category's subcategories.
 - The `classify` step runs after `read_link` in `processItem`. Without `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`) and `AI_MODEL` it is skipped and items end `ready` from capture alone. `ai_category` is written once (the AI's first answer); a category the member confirmed is never overwritten.
 
 ## Places (Google Places API New)
@@ -334,3 +338,18 @@ Built:
 
 Left open:
 - Amanda saved 6 of the planned 9 live links (#11); the other 3 are not covered by live fixtures.
+
+### 2026-11-26 — v1/11-two-layer-categories
+
+Built:
+- Two-layer categories (Chloe's decision): `SUBCATEGORIES_BY_CATEGORY` is now the rule, not a suggestion (`other` under `other` holds only inspiration and other), with `isValidPair` and `fitSubcategory` in `src/lib/taxonomy.ts`.
+- `docs/category-rules.md` rewritten: a "Categories" table (category, subcategory, description, example), tiebreak rules, and the borderline examples confirmed by Chloe (the grocery question decided: store named -> place / shopping, no store -> other / inspiration). The provisional note is gone.
+- Prompt (`src/lib/ai/prompt.ts`): reads the table (rows outside the taxonomy ignored, missing rows filled from the built-in copy), presents each category with its own subcategories and "decide the category first". `classifyItem` asks again once on a mismatched pair, then falls back to `other` inside the chosen category.
+- "Wrong category" picker shows only the chosen category's subcategories (the "More" group is gone).
+- Tests: taxonomy pairs, table parsing and fallback, prompt layout, retry and fallback on a mismatched pair, picker options.
+
+Left open:
+- Existing saves keep whatever pair they have; a save with a pair outside the table shows its subcategory as `other` in the picker. No database constraint on the pair (app-level only).
+- `eval/labeled_saves.csv` is still the header-only template: Melia uploaded her checked labels as `eval/labeled_saves_completed.csv` (category written "Thing to learn" instead of `learn`). The eval reads only `labeled_saves.csv`, so no accuracy number yet. Her pairs all fit the two-layer table.
+- The new prompt has not been run against the real Claude API (no key in the build environment); rerun `npm run eval` once the labels and key are in place.
+
