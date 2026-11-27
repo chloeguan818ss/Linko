@@ -8,7 +8,8 @@ export const SUPPORTED_APPS = ["instagram", "tiktok"] as const;
  * Chinese text before a Xiaohongshu link, ...). Returns the first http(s) URL.
  */
 export function extractFirstUrl(text: string): string | null {
-  const match = text.match(/https?:\/\/[^\s<>"'，。、！？「」【】（）]+/i);
+  // Stops at spaces, quotes (straight and curly, as iOS share text uses) and Chinese punctuation.
+  const match = text.match(/https?:\/\/[^\s<>"'“”‘’，。、！？「」【】（）]+/i);
   if (!match) return null;
   // Drop trailing punctuation that is almost never part of a URL.
   const raw = match[0].replace(/[.,;:!?)\]}>]+$/, "");

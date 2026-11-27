@@ -324,3 +324,13 @@ Known limits (all sessions):
 - Metrics: speed has no history before `ready_at` existed; corrections change the week the save was made; weekend retrieval for the current week is partial until Sunday ends; time-to-plan is measured by stopwatch, not by the app.
 - Rate limit is a simple count (parallel bursts can exceed 60/hour slightly). Integration and end-to-end tests need Docker and are not in CI.
 - A member removed from `ALLOWED_EMAILS` keeps their data (only signed out and blocked); delete them in Supabase if needed.
+
+### 2026-11-25 — v1/10-legacy-check
+
+Built:
+- Compared Amanda's prototype (`legacy/capture.py`, `legacy/test_server.py`, merged in #10) with Linko's capture: `docs/capture-vs-legacy.md`. `test_server.py` is a manual Shortcut test server, so its behaviour became tests (`src/lib/capture/legacy-parity.test.ts`, pipeline test for `"notes"`).
+- Fixed three differences: curly quotes around a shared link are stripped; the page is fetched with the clean link (tracking parameters such as `igsh` are no longer sent to the platform; `smoke:capture` does the same); `/api/capture` accepts `"notes"` as well as `"note"`.
+- Removed the legacy row from MISSING.md.
+
+Left open:
+- Amanda saved 6 of the planned 9 live links (#11); the other 3 are not covered by live fixtures.

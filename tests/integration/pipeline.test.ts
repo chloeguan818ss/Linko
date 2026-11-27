@@ -143,6 +143,13 @@ describe("full pipeline: POST /api/capture (local Supabase; link, Claude and Pla
     expect(count).toBe(1);
   });
 
+  it('an older Shortcut that sends "notes" instead of "note" keeps its note (as legacy/test_server.py did)', async () => {
+    const res = await POST(new Request("http://localhost/api/capture", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ link: "https://www.instagram.com/p/PipeNotes01/", code, notes: "from an old Shortcut" }) }));
+    const body = await res.json();
+    await runAfterWork();
+    expect((await row(body.id)).user_note).toBe("from an old Shortcut");
+  });
+
   it("unreadable link -> needs_input", async () => {
     const { body } = await capture("https://www.instagram.com/p/UNREADABLE1/");
     expect(await row(body.id)).toMatchObject({ capture_status: "needs_input", capture_error: "no preview data", category: null });

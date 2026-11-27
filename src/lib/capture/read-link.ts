@@ -132,7 +132,9 @@ export function readPreviewHtml(html: string, finalUrl: string): ReadResult {
 export async function readLink(sourceUrl: string, fetcher: Fetcher = defaultFetcher): Promise<ReadResult> {
   let res: SafeFetchResult;
   try {
-    res = await fetcher(sourceUrl);
+    // Tracking parameters (e.g. Instagram's igsh, which identifies who shared) are dropped
+    // before the request, as in Amanda's prototype (legacy/capture.py, clean_link before fetch).
+    res = await fetcher(cleanUrl(sourceUrl));
   } catch (e) {
     return { ok: false, reason: `could not fetch: ${(e as Error).message}`, fields: emptyFields(sourceUrl) };
   }

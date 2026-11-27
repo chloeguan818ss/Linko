@@ -26,7 +26,9 @@ export async function POST(request: Request) {
   } catch {
     return fail(400, "Send JSON: {link, code, note}");
   }
-  const { link, code, note } = (body ?? {}) as Record<string, unknown>;
+  // "notes" is accepted too, so an older Shortcut does not silently lose its note (as in legacy/test_server.py).
+  const { link, code, note: noteField, notes } = (body ?? {}) as Record<string, unknown>;
+  const note = typeof noteField === "string" && noteField.trim() ? noteField : notes;
   if (typeof link !== "string" || !link.trim()) return fail(400, "Missing link");
   if (typeof code !== "string" || !code.trim()) return fail(400, "Missing code");
   if (link.length > 5000) return fail(400, "Link is too long");
