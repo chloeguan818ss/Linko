@@ -350,6 +350,6 @@ Built:
 
 Left open:
 - Existing saves keep whatever pair they have; a save with a pair outside the table shows its subcategory as `other` in the picker. No database constraint on the pair (app-level only).
-- Labels: `eval/labeled_saves.csv` now holds Melia's 30 checked labels, copied from her `eval/labeled_saves_completed.csv` (left as uploaded) with categories spelled `place`/`learn`/`other`. All 30 pairs fit the two-layer table. Row 9 (`https://www.tiktok.com/t/ZPLuLLG8L/`) is `place / shopping` in her checked file but was `learn / recipe` in her Week 2 labels and her own error report; ask Melia before trusting the eval on that row. The labels row was removed from MISSING.md; the eval still needs `ANTHROPIC_API_KEY` and `AI_MODEL`.
+- Labels: `eval/labeled_saves.csv` now holds Melia's 30 checked labels, copied from her `eval/labeled_saves_completed.csv` (left as uploaded) with categories spelled `place`/`learn`/`other`. All 30 pairs fit the two-layer table. Row 9 (`https://www.tiktok.com/t/ZPLuLLG8L/`, buying pizza ingredients at Trader Joe's) is `place / shopping`, confirmed by Chloe on 2026-11-27; a tiebreak rule and borderline example now say mixed place-plus-purpose posts are sorted by the place, with the purpose in topic, summary and keywords. The labels row was removed from MISSING.md; the eval still needs `ANTHROPIC_API_KEY` and `AI_MODEL`.
 - The new prompt has not been run against the real Claude API (no key in the build environment); rerun `npm run eval` once the labels and key are in place.
 

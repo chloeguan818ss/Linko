@@ -12,7 +12,7 @@ describe("docs/category-rules.md", () => {
     expect(categories).toEqual(DEFAULT_CATEGORIES);
     expect(examples.find((e) => e.post.startsWith("A bakery's reel"))).toMatchObject({ category: "learn", subcategory: "recipe" });
     expect(examples.find((e) => e.post.includes("Trader Joe's"))).toMatchObject({ category: "place", subcategory: "shopping" });
-    expect(examples).toHaveLength(7);
+    expect(examples).toHaveLength(8);
   });
 
   it("falls back to the built-in rules if the file is missing", () => {

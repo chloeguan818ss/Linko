@@ -28,7 +28,7 @@ After editing, rerun `npm run eval` and compare `eval/report.md`.
 | place | | Somewhere you could go: a specific business, venue, spot or event at a location | A ramen shop's reel with the shop name in the caption |
 | place | food | Restaurant, bakery, dessert shop or food truck you go to eat at | Tonkotsu ramen at a named shop |
 | place | cafe | Coffee, tea or boba shop; somewhere to sit, drink or study | A matcha cafe on Convoy St |
-| place | shopping | A store, market or thrift shop you go to buy something | A Trader Joe's snack haul (store named) |
+| place | shopping | A store, market or thrift shop you go to buy something, including groceries for a meal | A Trader Joe's snack haul (store named) |
 | place | activity | Something to do in town: museum, class, escape room, animal cafe, photo spot | "Where to take photos in Paris" with named spots |
 | place | outdoors | Beach, hike, park, pool or viewpoint | A Torrey Pines hiking trail |
 | place | event | Dated or temporary: concert, pop-up, festival, holiday market | A Christmas market open Nov 20 to Dec 24 |
@@ -49,6 +49,7 @@ After editing, rerun `npm run eval` and compare `eval/report.md`.
 - A recipe is always learn / recipe, even when filmed in or posted by a restaurant or bakery. A dish you go somewhere to eat is place / food.
 - Photo or outfit ideas with no named location are other / inspiration. Named spots to go to are place / activity.
 - A product haul that names the store is place / shopping. Without a store it is other / inspiration.
+- When a post mixes a place to go with what to do there or afterwards, sort it by the place (the first thing the person would do) and put the purpose in topic, summary and search_keywords. Example: buying pizza ingredients at Trader Joe's is place / shopping with topic "pizza night ingredients" and keywords such as pizza, dinner, groceries.
 - Never invent a business name. If no specific place is named or clearly shown, place_name is null. A city alone goes in location_hint, not place_name.
 - Use only what is in the provided text and image. Captions may be in any language; answer in English but keep proper names as written.
 - If the title, caption and image together say too little to decide, return other / other with confidence below 0.4.
@@ -66,3 +67,4 @@ Confirmed by Chloe on 2026-11-26.
 | "3 ways to fold a T-shirt" | learn | tip | Teaches something to do yourself. |
 | A Trader Joe's snack haul naming the store | place | shopping | The store is named, so it is somewhere to go buy. |
 | A "favorite snacks lately" haul with no store named | other | inspiration | Nowhere specific to go. |
+| Going to Trader Joe's to buy the ingredients for a pizza night | place | shopping | The store is where you go; "pizza night" goes in topic and keywords so a search for pizza or dinner finds it. |
