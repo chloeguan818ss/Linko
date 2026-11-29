@@ -120,6 +120,7 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 ## AI classification
 
 - `classifyItem()` in `src/lib/ai/classify.ts`: Claude Messages API via `@anthropic-ai/sdk`, model from `AI_MODEL`, cover image (under 4 MB, fetched through `safeFetch`) plus text, structured output from a zod schema (`src/lib/ai/schema.ts`), validated again with zod, one retry, then the step fails. Logs model, latency and tokens only.
+- Model: the team uses `AI_MODEL=claude-haiku-5-5` (decision 2026-11-28).
 - No `temperature`: current Claude models reject sampling parameters with a 400. Consistency comes from the fixed prompt and the output schema; `effort: "low"`.
 - The two-layer Categories table (a description and an example per category and per subcategory), the tiebreak rules and the borderline examples are read from `docs/category-rules.md` at run time (built-in copy in `src/lib/ai/prompt.ts` for anything the file lacks or if it is missing). The lead edits that file, not code, then reruns `npm run eval`.
 - The prompt lists each category with only its own subcategories and tells the model to decide the category first. A subcategory outside its category is asked again once; if the second answer still mismatches, the category is kept and the subcategory becomes `other` (logged as `subcategory_fallback`). The "Wrong category" picker offers only the chosen category's subcategories.
@@ -358,6 +359,20 @@ Left open:
 - Existing saves keep whatever pair they have; a save with a pair outside the table shows its subcategory as `other` in the picker. No database constraint on the pair (app-level only).
 - Labels: `eval/labeled_saves.csv` now holds Melia's 30 checked labels, copied from her `eval/labeled_saves_completed.csv` (left as uploaded) with categories spelled `place`/`learn`/`other`. All 30 pairs fit the two-layer table. Row 9 (`https://www.tiktok.com/t/ZPLuLLG8L/`, buying pizza ingredients at Trader Joe's) is `place / shopping`, confirmed by Chloe on 2026-11-27; a tiebreak rule and borderline example now say mixed place-plus-purpose posts are sorted by the place, with the purpose in topic, summary and keywords. The labels row was removed from MISSING.md; the eval still needs `ANTHROPIC_API_KEY` and `AI_MODEL`.
 - The new prompt has not been run against the real Claude API (no key in the build environment); rerun `npm run eval` once the labels and key are in place.
+
+
+### 2026-11-28 — v1/12-status
+
+Built:
+- Merged #13 (capture vs prototype) and #15 (two-layer categories, decided category rules, Melia's labels in `eval/labeled_saves.csv`; supersedes #12).
+- Checked the live site `https://linko-tawny.vercel.app`: `/api/health` -> `{"ok":true,"db":"ok"}` (Supabase configured, database reachable), `/login` 200, `/` redirects signed-out visitors, the v1/09 routes are deployed. `POST /api/capture` with a well-formed code -> **500** (crash in the code lookup: missing `CAPTURE_CODE_PEPPER` for Production, or hosted migrations missing). A malformed code gets 401 and a missing link 400 as expected.
+- Lead decisions recorded: grayscale screens for the Thanksgiving test; `AI_MODEL=claude-haiku-5-5`.
+- `docs/deploy.md`: live domain, "Testing locally against the live database", "If something fails". MISSING.md: environment rows the lead confirmed as set removed; open rows are the production sign-in redirect (Supabase admin), the live capture 500, and `verify:prod`.
+
+Left open:
+- Production sign-in: Supabase Site URL and redirect URL for the live domain need a Supabase admin (Albert).
+- Live capture 500 (see MISSING.md). `verify:prod` not yet run against the live site.
+- Added `linko-tawny.vercel.app` to the "linko" cloud environment's allowed hosts.
 
 ### 2026-11-29 — v1/13-paste-link
 
