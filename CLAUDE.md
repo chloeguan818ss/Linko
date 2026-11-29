@@ -16,7 +16,10 @@ People save places and ideas from social media but can't find them again when th
   - learn: recipe, tutorial, tip, book_show, other
   - other: inspiration, other
 - Home screen is Recent Saves with a search box. Map and Things to Learn are tabs.
-- Capture is an iOS Shortcut that sends POST /api/capture with JSON {link, code, note}. "code" is a private per-member code. "note" is optional.
+- Capture, two ways (lead decision 2026-11-29: the paste box is the main way for the demo, the Shortcut is optional):
+  - Paste a link in the "Add a post" box on the Saves screen -> POST /api/items {link, note?}, member from the session.
+  - iOS Shortcut -> POST /api/capture with JSON {link, code, note}. "code" is a private per-member code. "note" is optional.
+  Both go through `saveLink()` in `src/lib/capture/save-link.ts` (same validation, rate limit, dedupe and processing).
 - Sources in v1: Instagram and TikTok. Any other link is stored with source_app = other and capture_status = needs_input.
 - No weekend plan, preferences or route export in v1. Do not build them.
 - Stay within platform rules: never log in to a platform, never scrape logged-in pages, never download videos.
@@ -104,7 +107,10 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 
 ## Capture
 
-- `POST /api/capture` (`src/app/api/capture/route.ts`): validates, finds the member by code, rate-limits (60/hour), dedupes on `(user, source_app, post_id)`, inserts a `processing` row and answers at once; the post is read after the response with `after()`.
+- `saveLink(db, userId, link, note)` (`src/lib/capture/save-link.ts`): validates the link, rate-limits (60/hour), dedupes on `(user, source_app, post_id)`, inserts a `processing` row and answers at once; the post is read after the response with `after()`.
+- `POST /api/capture` (`src/app/api/capture/route.ts`, the Shortcut): finds the member by code, checks the invite, then `saveLink`.
+- `POST /api/items` (`src/app/api/items/route.ts`, the paste box `src/app/(app)/paste-link.tsx`): member from the session (signed out -> 401 from the proxy), invite checked, then `saveLink`.
+- After Google sign-in everyone lands on `/` (the paste box); `/setup` (capture code + Shortcut) is optional and reached from the menu.
 - `processItem(id)` (`src/lib/capture/process-item.ts`) is a list of named steps (`PIPELINE`). Add new steps there (classify, place lookup). A failed read is `needs_input`, never a server error; an exception is `failed` with the step name and message.
 - How Linko asks Instagram/TikTok for a post is decided in ONE function: `previewRequestHeaders()` in `src/lib/capture/preview-request.ts` (link-preview bot user agent, public og: tags only).
 - All outbound fetches of user-supplied URLs go through `safeFetch` (`src/lib/capture/safe-fetch.ts`): http(s) only, no private/local addresses (checked at connect time, every redirect), max 5 redirects, 2 MB, 8 s.
@@ -352,4 +358,17 @@ Left open:
 - Existing saves keep whatever pair they have; a save with a pair outside the table shows its subcategory as `other` in the picker. No database constraint on the pair (app-level only).
 - Labels: `eval/labeled_saves.csv` now holds Melia's 30 checked labels, copied from her `eval/labeled_saves_completed.csv` (left as uploaded) with categories spelled `place`/`learn`/`other`. All 30 pairs fit the two-layer table. Row 9 (`https://www.tiktok.com/t/ZPLuLLG8L/`, buying pizza ingredients at Trader Joe's) is `place / shopping`, confirmed by Chloe on 2026-11-27; a tiebreak rule and borderline example now say mixed place-plus-purpose posts are sorted by the place, with the purpose in topic, summary and keywords. The labels row was removed from MISSING.md; the eval still needs `ANTHROPIC_API_KEY` and `AI_MODEL`.
 - The new prompt has not been run against the real Claude API (no key in the build environment); rerun `npm run eval` once the labels and key are in place.
+
+### 2026-11-29 — v1/13-paste-link
+
+Built:
+- "Add a post" box at the top of the Saves screen: paste an Instagram or TikTok link (or the share text around it), tap Save; it is read, sorted and located like a Shortcut save, and the list reloads. No Shortcut or capture code needed (lead's decision for the demo).
+- `POST /api/items` (session-authenticated, invite-checked) and `saveLink()` shared with `/api/capture`, so both paths behave the same (validation, 60/hour, duplicates, `needs_input` for other sites).
+- Sign-in now always lands on `/` instead of `/setup`; the empty state points to the paste box, with the Shortcut as optional.
+- `docs/TESTING.md`: 1-minute setup with the paste box; Shortcut moved to optional.
+- Tests: paste box (save, duplicate, error keeps the text, empty disabled), list reload after a save, updated empty state.
+
+Left open:
+- Integration tests (`npm run test:integration`) not rerun: Docker was not running in this environment. `/api/capture` now calls `saveLink`; its logic moved unchanged.
+- Copying a link still needs Share > Copy link in Instagram/TikTok; the box does not read the clipboard by itself (browsers ask for permission).
 

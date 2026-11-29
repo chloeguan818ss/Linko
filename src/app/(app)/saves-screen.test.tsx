@@ -74,7 +74,7 @@ describe("Saves screen search", () => {
     expect(screen.getByText("Recent saves")).toBeTruthy();
   });
 
-  it("filters, badges needs-input saves, and tells a new member to finish setup", async () => {
+  it("filters, badges needs-input saves, and tells a new member how to add a post", async () => {
     const src = source([bakery, recipe, stuck]);
     render(<SavesScreen source={src} />);
     await screen.findByText(bakery.summary!);
@@ -88,7 +88,7 @@ describe("Saves screen search", () => {
 
     render(<SavesScreen source={source([])} />);
     expect(await screen.findByText("No saves yet")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Finish setup" }).getAttribute("href")).toBe("/setup");
+    expect(screen.getByRole("link", { name: "Set up the Shortcut" }).getAttribute("href")).toBe("/setup");
   });
 
   it("shows a skeleton for processing saves and refreshes until they are done", async () => {

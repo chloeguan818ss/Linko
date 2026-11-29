@@ -2,13 +2,13 @@
 
 Thank you for testing. Linko saves places and ideas you share from Instagram and TikTok so you can find them again when you have free time.
 
-## Set up in 5 minutes (on your iPhone)
+## Set up in 1 minute
 
-1. Open the Linko link the team sent you in **Safari** and tap **Continue with Google**. Use the Google account you gave the team; other accounts see "Linko is invite-only".
-2. You land on **Setup**. Tap **Generate my code** and **Copy**. The code is shown only once (you can reset it later).
-3. Tap the Shortcut link, then **Add Shortcut**, and paste your code when asked.
-4. In Instagram or TikTok, open a post, tap **Share**, then **More**, then **Save to Linko**. The Setup page turns green when the save arrives.
-5. In Safari tap **Share**, then **Add to Home Screen**, so Linko opens like an app.
+1. Open https://linko-tawny.vercel.app in **Safari** and tap **Continue with Google**. Use the Google account you gave the team; other accounts see "Linko is invite-only".
+2. You land on **Saves**. In Instagram or TikTok, tap **Share > Copy link**, come back to Linko, paste it in **Add a post** and tap **Save**. It appears in the list within a minute, sorted.
+3. In Safari tap **Share**, then **Add to Home Screen**, so Linko opens like an app.
+
+**Optional, saves a step:** the iPhone Shortcut lets you save straight from the Share button without copying. Menu > **Setup** has the steps (generate your code, install the Shortcut).
 
 ## The daily ask, from Thursday Nov 19
 
@@ -24,7 +24,7 @@ Thank you for testing. Linko saves places and ideas you share from Instagram and
 | 2 | Share an Instagram **photo post** | Same |
 | 3 | Share a TikTok **video** | Same |
 | 4 | Share a TikTok **photo post** | Same |
-| 5 | Share the **same post twice** | The Shortcut says "Already in Linko"; only one save |
+| 5 | Save the **same post twice** | "Already in Linko"; only one save |
 | 6 | Share a link from **another app or website** | Saved with "Needs input"; paste what it is and tap Try again |
 | 7 | Save something on **mobile data** | Works |
 | 8 | Save something on **campus Wi-Fi** | Works |

@@ -5,6 +5,7 @@ import { SaveCard, SkeletonCard } from "@/components/save-card";
 import { EmptyState, ErrorState, ListLoading } from "@/components/states";
 import { needsInput } from "@/lib/format";
 import { supabaseSavesSource, type SaveCardData, type SavesSource } from "@/lib/saves";
+import { PasteLink, type SaveLinkResponse } from "./paste-link";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -23,7 +24,7 @@ function matchesFilter(item: SaveCardData, filter: FilterId): boolean {
   return item.category === filter;
 }
 
-export function SavesScreen({ source: injected }: { source?: SavesSource }) {
+export function SavesScreen({ source: injected, saveLink }: { source?: SavesSource; saveLink?: (link: string) => Promise<SaveLinkResponse> }) {
   const source = useMemo(() => injected ?? supabaseSavesSource(), [injected]);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -68,6 +69,7 @@ export function SavesScreen({ source: injected }: { source?: SavesSource }) {
   return (
     <div>
       <h1 className="sr-only">Saves</h1>
+      <PasteLink onSaved={() => setReloads((n) => n + 1)} save={saveLink} />
       <form role="search" onSubmit={(e) => e.preventDefault()}>
         <label htmlFor="search" className="sr-only">
           Search your saves
@@ -115,8 +117,8 @@ export function SavesScreen({ source: injected }: { source?: SavesSource }) {
         ) : items.length === 0 ? (
           <EmptyState
             title="No saves yet"
-            body="Finish setup to add the Save to Linko Shortcut, then share a post from Instagram or TikTok."
-            action={{ href: "/setup", label: "Finish setup" }}
+            body="Paste an Instagram or TikTok link above. To save straight from the share button on your iPhone, set up the Shortcut (optional)."
+            action={{ href: "/setup", label: "Set up the Shortcut" }}
           />
         ) : (
           <EmptyState title="Nothing here yet" body="No saves match this filter." />
