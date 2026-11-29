@@ -366,5 +366,4 @@ Built:
 Left open:
 - Production sign-in: Supabase Site URL and redirect URL for the live domain need a Supabase admin (Albert).
 - Live capture 500 (see MISSING.md). `verify:prod` not yet run against the live site.
-- Melia has not confirmed row 9 of the labels (`eval/labeled_saves.csv`, see #15).
 - Added `linko-tawny.vercel.app` to the "linko" cloud environment's allowed hosts.
