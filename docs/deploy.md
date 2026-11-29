@@ -1,6 +1,6 @@
 # Deploying Linko (Vercel + Supabase)
 
-Follow the steps in order. Replace `<domain>` with the Vercel domain (e.g. `linko-abc.vercel.app`) and `<project-ref>` with the Supabase project ref. You need: admin access to the GitHub repo, a Vercel account, the Supabase project (Albert), a Google Cloud project, and an Anthropic API key.
+Live site: `https://linko-tawny.vercel.app` (Vercel project `linko`). Follow the steps in order. Replace `<domain>` with the Vercel domain (e.g. `linko-abc.vercel.app`) and `<project-ref>` with the Supabase project ref. You need: admin access to the GitHub repo, a Vercel account, the Supabase project (Albert), a Google Cloud project, and an Anthropic API key.
 
 ## 1. Database (hosted Supabase)
 
@@ -32,7 +32,7 @@ Use one output for `CAPTURE_CODE_PEPPER` and another for `CRON_SECRET`. **Never 
 | `ALLOWED_EMAILS` | the testers' Google emails, comma-separated (required: if empty, only admins can sign in) |
 | `ADMIN_EMAILS` | Albert's and Chloe's Google emails (can open `/admin/metrics`) |
 | `ANTHROPIC_API_KEY` | Anthropic API key |
-| `AI_MODEL` | `claude-opus-5-5` |
+| `AI_MODEL` | `claude-haiku-5-5` (team choice, 2026-11-28) |
 | `GOOGLE_PLACES_API_KEY` | server key with only Places API (New) enabled (step 6) |
 | `NEXT_PUBLIC_GOOGLE_MAPS_KEY` | browser key with only Maps JavaScript API enabled, restricted to the domain (step 6) |
 | `NEXT_PUBLIC_GOOGLE_MAP_ID` | Map ID from Google Cloud > Map Management (step 6) |
@@ -85,6 +85,22 @@ npm run verify:prod -- https://<domain> <your-capture-code>
    It saves one public Instagram and one public TikTok post and prints the seconds, status, category, summary and location for each; it exits with an error if either is not ready within 60 seconds. Delete those two test saves in the app afterwards (a second run of the same links reports their original timing).
 3. Open `https://<domain>/admin/metrics` as an admin; a non-admin gets a 404.
 4. Sign in once with a Google account that is **not** in `ALLOWED_EMAILS`: you should see "Linko is invite-only".
+
+## Testing locally against the live database
+
+Useful while the production sign-in redirect (step 4) is not set yet, because Supabase already allows `http://localhost:3000`.
+
+1. Copy the production values from Vercel into `.env.local`: the three Supabase variables, `CAPTURE_CODE_PEPPER` (exactly the same value as in Vercel), `ANTHROPIC_API_KEY`, `AI_MODEL`, and `GOOGLE_PLACES_API_KEY`. Leave out `ALLOWED_EMAILS`, or make sure your own Google email is on it.
+2. `npm run dev`, then open exactly `http://localhost:3000` (not `127.0.0.1`), sign in and generate your code on `/setup`.
+3. Because the pepper is the same, that code also works with `https://linko-tawny.vercel.app/api/capture`, so the Shortcut on your phone can save to the live site.
+
+What to expect: everything you do is written to the live database and counts in `/admin/metrics`. The map shows "The map could not load" on localhost if the Maps key is restricted to the live domain. `seed:dev`, `screenshots`, `test:integration` and `test:e2e` refuse a non-local database, so they cannot add test rows by accident.
+
+## If something fails
+
+- **`/api/capture` answers 500 for a real-looking code** (a malformed one gets 401): the code lookup crashed. Check Vercel > Logs for `/api/capture`. "Missing environment variable CAPTURE_CODE_PEPPER" means the variable is not set for **Production** (set it, then redeploy). "capture code lookup failed" means the hosted database is missing migrations: `npx supabase migration list --linked`, then `npx supabase db push`.
+- **`/` answers 503 "Supabase is not configured"**: the `NEXT_PUBLIC_SUPABASE_*` variables are missing; set them and redeploy.
+- **Sign-in returns to the wrong place or fails**: the Supabase redirect URL for the domain is missing (step 4).
 
 ## Rolling back
 

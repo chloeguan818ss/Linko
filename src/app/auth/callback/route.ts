@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 // Google -> Supabase -> here with ?code=... Exchange it for a cookie session,
-// then send members without a capture code to /setup, everyone else home.
+// then send everyone home: saving works by pasting a link there; the Shortcut (/setup) is optional.
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const code = searchParams.get("code");
@@ -22,11 +22,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/invite-only`);
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("capture_code_hash")
-    .eq("id", data.user.id)
-    .maybeSingle();
-
-  return NextResponse.redirect(`${origin}${profile?.capture_code_hash ? "/" : "/setup"}`);
+  return NextResponse.redirect(`${origin}/`);
 }
