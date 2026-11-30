@@ -387,3 +387,14 @@ Left open:
 - Integration tests (`npm run test:integration`) not rerun: Docker was not running in this environment. `/api/capture` now calls `saveLink`; its logic moved unchanged.
 - Copying a link still needs Share > Copy link in Instagram/TikTok; the box does not read the clipboard by itself (browsers ask for permission).
 
+
+### 2026-11-29 — v1/14-status
+
+Built:
+- Ran the integration tests (57/57, local Supabase) and Playwright (3/3) on #17 (paste box, shared `saveLink()`) before merging it; its own session had no Docker.
+- Rechecked the live site after #17: `/api/health` ok; `POST /api/capture` with an unknown well-formed code now answers 401 (the 500 is gone: `CAPTURE_CODE_PEPPER` is set). Removed that row from MISSING.md.
+
+Left open:
+- `npm run verify:prod` against the live site (needs a capture code generated on the live site's `/setup`), and the Vercel dashboard checks (crons, `maxDuration`).
+- No accuracy number yet: `npm run eval` has never run (needs `ANTHROPIC_API_KEY`, `AI_MODEL` and a network that reaches Instagram/TikTok, e.g. a laptop).
+- Sign-in on the live domain is not verified from this environment (Google sign-in needs a browser).
