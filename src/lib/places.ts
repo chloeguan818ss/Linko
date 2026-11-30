@@ -27,10 +27,15 @@ export type PlaceCandidate = {
   longitude: number | null;
 };
 
+/** One opening period. day: 0 = Sunday ... 6 = Saturday; minute: minutes after midnight. close null = open around the clock. */
+export type OpeningPeriod = { open: { day: number; minute: number }; close: { day: number; minute: number } | null };
+
 export type PlaceDetails = PlaceCandidate & {
   price_level: number | null; // 0 free ... 4 very expensive
   open_now: boolean | null;
   weekday_descriptions: string[];
+  /** Opening periods for the coming week (currentOpeningHours); null when Google has no hours. */
+  periods: OpeningPeriod[] | null;
 };
 
 export type PlacesOutcome<T> =
@@ -67,8 +72,26 @@ type ApiPlace = {
   formattedAddress?: string;
   location?: { latitude?: number; longitude?: number };
   priceLevel?: string;
-  currentOpeningHours?: { openNow?: boolean; weekdayDescriptions?: string[] };
+  currentOpeningHours?: {
+    openNow?: boolean;
+    weekdayDescriptions?: string[];
+    periods?: { open?: ApiPoint; close?: ApiPoint }[];
+  };
 };
+
+type ApiPoint = { day?: number; hour?: number; minute?: number };
+
+function toPeriods(raw: { open?: ApiPoint; close?: ApiPoint }[] | undefined): OpeningPeriod[] | null {
+  if (!raw || raw.length === 0) return null;
+  const point = (p: ApiPoint | undefined) =>
+    p && typeof p.day === "number" ? { day: p.day, minute: (p.hour ?? 0) * 60 + (p.minute ?? 0) } : null;
+  const out: OpeningPeriod[] = [];
+  for (const r of raw) {
+    const open = point(r.open);
+    if (open) out.push({ open, close: point(r.close) });
+  }
+  return out.length ? out : null;
+}
 
 function toCandidate(p: ApiPlace): PlaceCandidate | null {
   if (!p.id) return null;
@@ -181,6 +204,7 @@ export async function getPlaceDetails(placeId: string, deps: PlacesDeps = {}): P
     price_level: p.priceLevel && p.priceLevel in PRICE_LEVELS ? PRICE_LEVELS[p.priceLevel] : null,
     open_now: typeof p.currentOpeningHours?.openNow === "boolean" ? p.currentOpeningHours.openNow : null,
     weekday_descriptions: p.currentOpeningHours?.weekdayDescriptions ?? [],
+    periods: toPeriods(p.currentOpeningHours?.periods),
   };
   detailsCache.set(placeId, { at: now, value });
   return { status: "ok", value };

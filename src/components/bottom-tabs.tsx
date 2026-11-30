@@ -7,6 +7,7 @@ const TABS = [
   { href: "/", label: "Saves", icon: "M4 6h16M4 12h16M4 18h10" },
   { href: "/map", label: "Map", icon: "M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11z M12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" },
   { href: "/learn", label: "Learn", icon: "M4 5h7a2 2 0 012 2v12a2 2 0 00-2-2H4z M20 5h-7a2 2 0 00-2 2v12a2 2 0 012-2h7z" },
+  { href: "/plan", label: "Plan", icon: "M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1z M4 10h16 M8 4v4 M16 4v4" },
 ];
 
 export function BottomTabs() {

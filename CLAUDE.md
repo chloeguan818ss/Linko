@@ -21,7 +21,7 @@ People save places and ideas from social media but can't find them again when th
   - iOS Shortcut -> POST /api/capture with JSON {link, code, note}. "code" is a private per-member code. "note" is optional.
   Both go through `saveLink()` in `src/lib/capture/save-link.ts` (same validation, rate limit, dedupe and processing).
 - Sources in v1: Instagram and TikTok. Any other link is stored with source_app = other and capture_status = needs_input.
-- No weekend plan, preferences or route export in v1. Do not build them.
+- "Plan a day" is in v1 (lead decision 2026-11-29, replacing the earlier "no plan in v1"): a simple rules-based planner on the Plan tab. No saved preferences or plan history yet; nothing about a plan is stored.
 - Stay within platform rules: never log in to a platform, never scrape logged-in pages, never download videos.
 
 The category and subcategory lists, and which subcategory sits under which category (`SUBCATEGORIES_BY_CATEGORY`, `isValidPair`), live in code at `src/lib/taxonomy.ts`. Their descriptions and examples live in `docs/category-rules.md`.
@@ -137,7 +137,8 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 
 ## Website (screens)
 
-- Routes in `src/app/(app)/`: `/` Saves (search + Recent Saves), `/items/[id]` detail, `/map`, `/learn`; shared header menu (Setup, Report a problem, Sign out) and bottom tab bar. `/setup` and `/login` sit outside that layout.
+- Routes in `src/app/(app)/`: `/` Saves (search + Recent Saves), `/items/[id]` detail, `/map`, `/learn`, `/plan`; shared header menu (Setup, Report a problem, Sign out) and bottom tab bar (Saves, Map, Learn, Plan). `/setup` and `/login` sit outside that layout.
+- Plan a day (`/plan`, `POST /api/plan`, logic in `src/lib/plan/planner.ts`, pure and tested): inputs are day, start (typed area geocoded with Text Search, or the phone's location), travel mode and a time window. Candidates are the member's `place` saves with coordinates, not done or dismissed, the 15 nearest to the start (`src/lib/plan/load.ts`), with live names, addresses and opening periods from Place Details (never stored). Rules: food only at lunch (11:30-14:00) or dinner (17:30-20:30), one each, a stop kept free for each meal still due; at most one cafe; everything else outside meal windows; next stop = nearest that fits; open for the whole visit; one leg at most 35 min by car, 45 transit, 30 bike, 25 walking (travel estimated from distance); at most 5 stops. Places left out are listed with a reason. Output: timed stops, a Google Maps directions link (Maps URLs format) and "Copy as list".
 - All data is read with the member's own Supabase client (browser `src/lib/supabase/client.ts`, server `server.ts`), so RLS applies. Lists read `saved_items_view`.
 - Search: `search_saved_items(q)` in Postgres (migration `20261117120000_search.sql`): every word becomes a prefix match (`cream pu` -> `'cream':* & 'pu':*`) on `search_tsv`, ranked, 50 rows, security invoker.
 - Opening a detail screen records one `item_opens` row and `last_opened_at` per visit (client effect guarded by a ref; a reload is a new visit). Weekend retrieval is computed from `item_opens`.
@@ -387,7 +388,6 @@ Left open:
 - Integration tests (`npm run test:integration`) not rerun: Docker was not running in this environment. `/api/capture` now calls `saveLink`; its logic moved unchanged.
 - Copying a link still needs Share > Copy link in Instagram/TikTok; the box does not read the clipboard by itself (browsers ask for permission).
 
-
 ### 2026-11-29 — v1/14-status
 
 Built:
@@ -398,3 +398,17 @@ Left open:
 - `npm run verify:prod` against the live site (needs a capture code generated on the live site's `/setup`), and the Vercel dashboard checks (crons, `maxDuration`).
 - No accuracy number yet: `npm run eval` has never run (needs `ANTHROPIC_API_KEY`, `AI_MODEL` and a network that reaches Instagram/TikTok, e.g. a laptop).
 - Sign-in on the live domain is not verified from this environment (Google sign-in needs a browser).
+
+### 2026-11-29 — v1/14-plan-a-day
+
+Built:
+- Plan tab (`/plan`): pick a day (today, tomorrow, the coming weekend), a way of getting around, a time window and a start (typed area or current location); Linko returns a timed plan of up to 5 saved places with meals at meal times, a Google Maps route link, "Copy as list", and "Not in this plan" with a reason for each place left out (too far, closed that day, meals already planned, plan full...).
+- `src/lib/plan/planner.ts` (rules, travel estimates, opening-hours checks, Maps link), `src/lib/plan/load.ts` (candidates + live Google details), `POST /api/plan`. `getPlaceDetails` now also returns weekly opening `periods`.
+- Tests: planner rules (full day with lunch and dinner, closed days, hours within the day, unknown hours, too far by mode, nearest next, one cafe, stop limit), hours past midnight and 24 h, time parsing, Maps link; loader (filters, nearest 15, live details); plan screen (request, timeline, route, left-out list, location start, errors, empty state); day options.
+
+Left open:
+- Travel times are estimates from straight-line distance, not Google directions; good enough to rank, not to promise arrival times.
+- Only places with coordinates can be planned: list posts ("10 spots in SD") need Confirm location first.
+- Preferences are not saved (asked each time); no plan history, so time-to-plan is still measured by stopwatch.
+- Each plan makes up to 15 live Place Details calls (Enterprise SKU, 1,000 free a month, cached 1 hour, counted in the 300/day cap).
+
