@@ -50,6 +50,7 @@ export async function loadCandidates(userDb: Db, start: LatLng, deps: PlacesDeps
         google_place_id: r.google_place_id,
         address: d?.address ?? null,
         periods: d?.periods ?? null,
+        priceLevel: d?.price_level ?? null,
       };
     }),
   );

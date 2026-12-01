@@ -34,14 +34,14 @@ Thank you for testing. Linko saves places and ideas you share from Instagram and
 ## Test "Plan a day" (about 15 minutes)
 
 1. Save **8 to 10 places** in one area (for example Convoy St or North Park): a mix of restaurants, a cafe or two, and things to do. Use posts about **one specific place** so Linko can find it on the map. For a "top 10 spots" post, open it and tap **Confirm location** to pick one.
-2. Open the **Plan** tab. Pick a day, how you get around, a time window, and where you start. Tap **Make my plan**.
+2. Open the **Plan** tab. Pick a day, how you get around, the longest trip you'd make for one stop, a budget, a pace (Relaxed up to 2 stops, Balanced 3, Packed 5), a time window, and where you start. Tap **Make my plan**. Your choices are remembered on your phone for next time.
 3. Write down, under your name in the Team Progress Log:
    - Did it pick sensible places? Would you actually go?
    - Does the order and timing feel like a real day (meals at meal times, not zig-zagging)?
    - For places under **Not in this plan**: is the reason right?
    - How long from opening Linko to having a plan? (Our goal: under 2 minutes.)
    - One thing you'd change.
-4. Try it once more with a different way of getting around (e.g. Walk) or a short time window, and see how the plan changes.
+4. Try it once more with a different way of getting around (e.g. Walk), a shorter trip per stop, a lower budget or another pace, and see how the plan changes.
 
 ## Reporting a problem
 

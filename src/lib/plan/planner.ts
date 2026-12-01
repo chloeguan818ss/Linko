@@ -10,9 +10,13 @@
  * - Everything else (activity, outdoors, shopping, event, other): outside meal windows.
  * - Distance: travel time is estimated from straight-line distance for the
  *   chosen way of getting around (faster past the first few km by car or transit);
- *   one leg may not be longer than that mode's limit (45 min by car, 60 transit,
- *   30 bike, 25 walking).
+ *   one leg may not be longer than the member's "longest trip per stop"
+ *   (the design's max_travel_minutes), or by default that mode's limit
+ *   (45 min by car, 60 transit, 30 bike, 25 walking).
  *   Each next stop is the closest place that fits the time slot.
+ * - Budget: places above the member's highest Google price level are left out;
+ *   places without a price level (most parks, museums, shops) are kept.
+ * - Pace: relaxed / balanced / packed = at most 2 / 3 / 5 stops.
  * - Opening hours (Google, live): a place must be open from arrival to leaving.
  *   Places without hours data are allowed and marked "hours unknown".
  * - Not everything fits: at most MAX_STOPS stops inside the member's time window,
@@ -37,6 +41,8 @@ export type PlanCandidate = {
   address: string | null;
   /** null = Google has no hours for this place (or Places is not configured). */
   periods: OpeningPeriod[] | null;
+  /** Google price level, 0 free ... 4 very expensive; null = unknown. Fetched live, never stored. */
+  priceLevel: number | null;
 };
 
 export type PlanInput = {
@@ -48,7 +54,12 @@ export type PlanInput = {
   fromMin: number;
   toMin: number;
   candidates: PlanCandidate[];
+  /** Most stops in the day (see PACE_STOPS). Default MAX_STOPS. */
   maxStops?: number;
+  /** Longest single trip to a stop, in minutes. Default: the mode's limit (maxLegMinutes). */
+  maxLegMin?: number;
+  /** Highest Google price level to include (1 $ ... 4 $$$$). null/undefined = any. */
+  maxPriceLevel?: number | null;
 };
 
 export type PlanStop = {
@@ -65,6 +76,10 @@ export type SkippedPlace = { candidate: PlanCandidate; reason: string };
 export type Plan = { stops: PlanStop[]; skipped: SkippedPlace[] };
 
 export const MAX_STOPS = 5;
+
+/** The design's preferred_pace: roughly 1-2, 3, or 4+ stops a day. */
+export type Pace = "relaxed" | "balanced" | "packed";
+export const PACE_STOPS: Record<Pace, number> = { relaxed: 2, balanced: 3, packed: MAX_STOPS };
 
 const LUNCH = { start: 11 * 60 + 30, end: 14 * 60 };
 const DINNER = { start: 17 * 60 + 30, end: 20 * 60 + 30 };
@@ -159,7 +174,10 @@ type Option = { c: PlanCandidate; arrive: number; travel: number; slot: PlanStop
 export function makePlan(input: PlanInput): Plan {
   const maxStops = input.maxStops ?? MAX_STOPS;
   const { mode, dayOfWeek } = input;
-  const remaining = new Map(input.candidates.map((c) => [c.id, c]));
+  const maxLeg = input.maxLegMin ?? maxLegMinutes(mode);
+  const budget = input.maxPriceLevel ?? null;
+  const overBudget = (c: PlanCandidate) => budget !== null && c.priceLevel !== null && c.priceLevel > budget;
+  const remaining = new Map(input.candidates.filter((c) => !overBudget(c)).map((c) => [c.id, c]));
   const stops: PlanStop[] = [];
   let t = input.fromMin;
   let pos: LatLng = input.start;
@@ -181,7 +199,7 @@ export function makePlan(input: PlanInput): Plan {
     [...remaining.values()].some((c) => {
       if (!isFood(c)) return false;
       const travel = travelMinutes(pos, c, mode);
-      if (travel > maxLegMinutes(mode)) return false;
+      if (travel > maxLeg) return false;
       const arrive = Math.max(t + travel, meal.start);
       const leave = arrive + visitMinutes(c.subcategory);
       return arrive < meal.end && leave <= input.toMin && openOk(c, arrive, leave);
@@ -194,7 +212,7 @@ export function makePlan(input: PlanInput): Plan {
     const freeForOthers = maxStops - stops.length - mealsAhead;
     for (const c of remaining.values()) {
       const travel = travelMinutes(pos, c, mode);
-      if (travel > maxLegMinutes(mode)) continue;
+      if (travel > maxLeg) continue;
       let arrive = t + travel;
       let slot: PlanStop["slot"];
 
@@ -255,18 +273,21 @@ export function makePlan(input: PlanInput): Plan {
     pos = best.c;
   }
 
-  const skipped: SkippedPlace[] = [...remaining.values()].map((c) => ({ candidate: c, reason: skipReason(c) }));
+  const skipped: SkippedPlace[] = [
+    ...input.candidates.filter(overBudget).map((c) => ({ candidate: c, reason: `Over your budget (${"$".repeat(c.priceLevel!)})` })),
+    ...[...remaining.values()].map((c) => ({ candidate: c, reason: skipReason(c) })),
+  ];
   return { stops, skipped };
 
   function skipReason(c: PlanCandidate): string {
     if (c.periods !== null && !opensThatDay(c.periods, dayOfWeek)) return "Closed that day";
     const fromStart = travelMinutes(input.start, c, mode);
     const nearest = Math.min(fromStart, ...stops.map((s) => travelMinutes(s.candidate, c, mode)));
-    if (nearest > maxLegMinutes(mode)) return `Too far (${nearest} min ${modeWord(mode)})`;
+    if (nearest > maxLeg) return `Too far (${nearest} min ${modeWord(mode)}, your limit is ${maxLeg})`;
     if (isFood(c) && hadLunch && hadDinner) return "Both meals already planned";
     if (isFood(c)) return "Didn't fit a meal time";
     if (c.subcategory === "cafe" && hadCafe) return "Already one cafe in the plan";
-    if (stops.length >= maxStops) return `Plan is full (${maxStops} stops)`;
+    if (stops.length >= maxStops) return `Plan is full (${maxStops} stops)${maxStops < MAX_STOPS ? ". Pick a busier pace for more" : ""}`;
     return "Didn't fit the time or opening hours";
   }
 }

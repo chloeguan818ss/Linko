@@ -47,7 +47,7 @@ describe("loadCandidates", () => {
     expect(r.candidates[0].id).toBe(`p${MAX_CANDIDATES + 4}`);
   });
 
-  it("adds Google's live name, address and opening hours", async () => {
+  it("adds Google's live name, address, opening hours and price level", async () => {
     const fetch = vi.fn(async () =>
       new Response(
         JSON.stringify({
@@ -55,6 +55,7 @@ describe("loadCandidates", () => {
           displayName: { text: "Ramen Nagi" },
           formattedAddress: "1 Convoy St",
           location: { latitude: 1, longitude: 2 },
+          priceLevel: "PRICE_LEVEL_MODERATE",
           currentOpeningHours: { periods: [{ open: { day: 6, hour: 11, minute: 0 }, close: { day: 6, hour: 21, minute: 30 } }] },
         }),
       ),
@@ -64,6 +65,7 @@ describe("loadCandidates", () => {
       name: "Ramen Nagi",
       address: "1 Convoy St",
       periods: [{ open: { day: 6, minute: 660 }, close: { day: 6, minute: 1290 } }],
+      priceLevel: 2,
     });
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { dayOptions } from "./days";
 
 type Mode = "driving" | "transit" | "walking" | "bicycling";
@@ -13,19 +13,72 @@ const MODES: { value: Mode; label: string; word: string }[] = [
 ];
 const SLOT_LABEL: Record<string, string> = { lunch: "Lunch", dinner: "Dinner", cafe: "Coffee break", activity: "" };
 
+/** Longest trip per stop (the design's max_travel_minutes). Until the member picks one, it follows the way of getting around. */
+const TRAVEL_LIMITS = [15, 30, 45, 60];
+const DEFAULT_LIMIT: Record<Mode, number> = { driving: 45, transit: 60, walking: 30, bicycling: 30 };
+/** Highest Google price level to include (the design's budget_level). null = any. */
+const BUDGETS: { value: number | null; label: string }[] = [
+  { value: null, label: "Any" },
+  { value: 1, label: "$" },
+  { value: 2, label: "$$" },
+  { value: 3, label: "$$$" },
+];
+type Pace = "relaxed" | "balanced" | "packed";
+/** The design's preferred_pace. Stop counts match PACE_STOPS in src/lib/plan/planner.ts. */
+const PACES: { value: Pace; label: string; stops: number }[] = [
+  { value: "relaxed", label: "Relaxed", stops: 2 },
+  { value: "balanced", label: "Balanced", stops: 3 },
+  { value: "packed", label: "Packed", stops: 5 },
+];
+
+/** Choices are remembered on this phone only (nothing is stored on the server). */
+const PREFS_KEY = "linko.plan.prefs";
+type Prefs = { mode: Mode; maxTravel: number | null; budget: number | null; pace: Pace };
+function readPrefsRaw(): string | null {
+  try {
+    return window.localStorage.getItem(PREFS_KEY);
+  } catch {
+    return null;
+  }
+}
+const noSubscription = () => () => {};
+function parsePrefs(raw: string | null): Partial<Prefs> {
+  try {
+    const p = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    const out: Partial<Prefs> = {};
+    if (MODES.some((m) => m.value === p.mode)) out.mode = p.mode as Mode;
+    if (p.maxTravel === null || TRAVEL_LIMITS.includes(p.maxTravel as number)) out.maxTravel = p.maxTravel as number | null;
+    if (BUDGETS.some((b) => b.value === p.budget)) out.budget = p.budget as number | null;
+    if (PACES.some((x) => x.value === p.pace)) out.pace = p.pace as Pace;
+    return out;
+  } catch {
+    return {};
+  }
+}
+function writePrefs(p: Prefs) {
+  try {
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+  } catch {
+    // Private mode or storage blocked: choices just aren't remembered.
+  }
+}
+
 export type PlanRequest = {
   date: string;
   start: { lat: number; lng: number } | { query: string };
   mode: Mode;
   from: string;
   to: string;
+  max_travel_min: number;
+  budget: number | null;
+  pace: Pace;
 };
 export type PlanResponse = {
   ok: boolean;
   error?: string;
   considered?: number;
   without_location?: number;
-  stops?: { id: string; name: string; address: string | null; subcategory: string | null; summary: string | null; slot: string; arrive: string; leave: string; travel_min: number; hours_known: boolean }[];
+  stops?: { id: string; name: string; address: string | null; subcategory: string | null; summary: string | null; price_level?: number | null; slot: string; arrive: string; leave: string; travel_min: number; hours_known: boolean }[];
   skipped?: { id: string; name: string; reason: string }[];
   maps_url?: string | null;
 };
@@ -62,21 +115,34 @@ export function PlanScreen({
   const days = useMemo(() => dayOptions(now), [now]);
   const [date, setDate] = useState(days[0].date);
   const [startText, setStartText] = useState("");
-  const [mode, setMode] = useState<Mode>("driving");
   const [from, setFrom] = useState("10:00");
   const [to, setTo] = useState("21:00");
+  // Choices saved on this phone (read after hydration), overridden by what the member taps now.
+  const savedRaw = useSyncExternalStore(noSubscription, readPrefsRaw, () => null);
+  const saved = useMemo(() => parsePrefs(savedRaw), [savedRaw]);
+  const [picked, setPicked] = useState<Partial<Prefs>>({});
+  const pick = <K extends keyof Prefs>(key: K, value: Prefs[K]) => setPicked((p) => ({ ...p, [key]: value }));
+  const choice = <K extends keyof Prefs>(key: K, fallback: Prefs[K]): Prefs[K] =>
+    key in picked ? (picked[key] as Prefs[K]) : key in saved ? (saved[key] as Prefs[K]) : fallback;
+  const mode = choice("mode", "driving");
+  const maxTravel = choice("maxTravel", null);
+  const budget = choice("budget", null);
+  const pace = choice("pace", "balanced");
   const [busy, setBusy] = useState<null | "locating" | "planning">(null);
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const travelLimit = maxTravel ?? DEFAULT_LIMIT[mode];
+
   async function run(start: PlanRequest["start"]) {
+    writePrefs({ mode, maxTravel, budget, pace });
     setBusy("planning");
     setError(null);
     setPlan(null);
     setCopied(false);
     try {
-      const r = await requestPlan({ date, start, mode, from, to });
+      const r = await requestPlan({ date, start, mode, from, to, max_travel_min: travelLimit, budget, pace });
       if (r.ok) setPlan(r);
       else setError(r.error ?? "Could not make a plan.");
     } catch {
@@ -128,7 +194,7 @@ export function PlanScreen({
   return (
     <div>
       <h1 className="mb-1 text-xl font-semibold">Plan a day</h1>
-      <p className="mb-4 text-sm text-neutral-600">Linko picks a few of your saved places that fit your day: meals at meal times, close to each other, and open when you get there.</p>
+      <p className="mb-4 text-sm text-neutral-600">Linko picks a few of your saved places that fit your day: meals at meal times, close to each other, within your budget, and open when you get there.</p>
 
       <form onSubmit={submitTyped} aria-label="Plan options" className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-4">
         <fieldset>
@@ -146,8 +212,42 @@ export function PlanScreen({
           <legend className="mb-1.5 text-sm font-semibold text-neutral-700">Getting around</legend>
           <div className="grid grid-cols-4 gap-2">
             {MODES.map((m) => (
-              <button key={m.value} type="button" className={chip(m.value === mode)} aria-pressed={m.value === mode} onClick={() => setMode(m.value)}>
+              <button key={m.value} type="button" className={chip(m.value === mode)} aria-pressed={m.value === mode} onClick={() => pick("mode", m.value)}>
                 {m.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-semibold text-neutral-700">Longest trip per stop</legend>
+          <div className="grid grid-cols-4 gap-2">
+            {TRAVEL_LIMITS.map((m) => (
+              <button key={m} type="button" className={`${chip(m === travelLimit)} whitespace-nowrap px-1`} aria-pressed={m === travelLimit} onClick={() => pick("maxTravel", m)}>
+                {m} min
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-semibold text-neutral-700">Budget</legend>
+          <div className="grid grid-cols-4 gap-2">
+            {BUDGETS.map((b) => (
+              <button key={b.label} type="button" className={chip(b.value === budget)} aria-pressed={b.value === budget} aria-label={b.value === null ? "Any budget" : `Up to ${b.label}`} onClick={() => pick("budget", b.value)}>
+                {b.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-semibold text-neutral-700">Pace</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {PACES.map((x) => (
+              <button key={x.value} type="button" className={`${chip(x.value === pace)} whitespace-nowrap px-1 py-1.5 leading-tight`} aria-pressed={x.value === pace} aria-label={`${x.label}, up to ${x.stops} stops`} onClick={() => pick("pace", x.value)}>
+                {x.label}
+                <span className={`block text-xs font-normal ${x.value === pace ? "text-white/85" : "text-neutral-500"}`}>≤ {x.stops} stops</span>
               </button>
             ))}
           </div>
@@ -211,6 +311,7 @@ export function PlanScreen({
                     </p>
                     <Link href={`/items/${s.id}`} className="mt-0.5 block text-base font-semibold">
                       {s.name}
+                      {s.price_level ? <span className="ml-1.5 text-sm font-normal text-neutral-500">{"$".repeat(s.price_level)}</span> : null}
                     </Link>
                     {s.address ? <p className="text-sm text-neutral-600">{s.address}</p> : null}
                     {s.summary ? <p className="mt-1 text-sm text-neutral-700">{s.summary}</p> : null}
@@ -233,7 +334,7 @@ export function PlanScreen({
             <p className="rounded-xl bg-neutral-100 p-4 text-sm text-neutral-700">
               {plan.considered === 0
                 ? "No saved places with a map location yet. Save posts about one specific place, or open a save and tap Confirm location."
-                : "None of your saved places fit this day. Try a longer time window, another day, or a different way of getting around."}
+                : "None of your saved places fit this day. Try a longer time window, another day, a longer trip per stop, or a bigger budget."}
             </p>
           )}
 
