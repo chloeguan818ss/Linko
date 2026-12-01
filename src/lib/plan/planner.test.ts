@@ -133,6 +133,15 @@ describe("makePlan", () => {
 });
 
 describe("helpers", () => {
+  it("treats a ~16 km San Diego drive as about half an hour, not too far (team test 2026-11-30)", () => {
+    const across = { lat: START.lat - 0.145, lng: START.lng }; // ~16 km straight, Convoy St to downtown
+    const minutes = travelMinutes(START, across, "driving");
+    expect(minutes).toBeGreaterThanOrEqual(25);
+    expect(minutes).toBeLessThanOrEqual(35);
+    const p = plan([place("Downtown museum", "activity", across)]);
+    expect(names(p)).toEqual(["Downtown museum"]);
+  });
+
   it("estimates travel time by mode", () => {
     const a = START;
     const b = near(0.045); // ~5 km

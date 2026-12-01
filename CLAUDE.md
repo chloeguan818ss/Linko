@@ -138,7 +138,7 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 ## Website (screens)
 
 - Routes in `src/app/(app)/`: `/` Saves (search + Recent Saves), `/items/[id]` detail, `/map`, `/learn`, `/plan`; shared header menu (Setup, Report a problem, Sign out) and bottom tab bar (Saves, Map, Learn, Plan). `/setup` and `/login` sit outside that layout.
-- Plan a day (`/plan`, `POST /api/plan`, logic in `src/lib/plan/planner.ts`, pure and tested): inputs are day, start (typed area geocoded with Text Search, or the phone's location), travel mode and a time window. Candidates are the member's `place` saves with coordinates, not done or dismissed, the 15 nearest to the start (`src/lib/plan/load.ts`), with live names, addresses and opening periods from Place Details (never stored). Rules: food only at lunch (11:30-14:00) or dinner (17:30-20:30), one each, a stop kept free for each meal still due; at most one cafe; everything else outside meal windows; next stop = nearest that fits; open for the whole visit; one leg at most 35 min by car, 45 transit, 30 bike, 25 walking (travel estimated from distance); at most 5 stops. Places left out are listed with a reason. Output: timed stops, a Google Maps directions link (Maps URLs format) and "Copy as list".
+- Plan a day (`/plan`, `POST /api/plan`, logic in `src/lib/plan/planner.ts`, pure and tested): inputs are day, start (typed area geocoded with Text Search, or the phone's location), travel mode and a time window. Candidates are the member's `place` saves with coordinates, not done or dismissed, the 15 nearest to the start (`src/lib/plan/load.ts`), with live names, addresses and opening periods from Place Details (never stored). Rules: food only at lunch (11:30-14:00) or dinner (17:30-20:30), one each, a stop kept free for each meal still due; at most one cafe; everything else outside meal windows; next stop = nearest that fits; open for the whole visit; one leg at most 45 min by car, 60 transit, 30 bike, 25 walking (travel estimated from distance: straight line x 1.3, driving 25 km/h for the first 4 km then 60 km/h, transit 16 then 28 km/h after 3 km, plus a fixed overhead); at most 5 stops. Places left out are listed with a reason. Output: timed stops, a Google Maps directions link (Maps URLs format) and "Copy as list".
 - All data is read with the member's own Supabase client (browser `src/lib/supabase/client.ts`, server `server.ts`), so RLS applies. Lists read `saved_items_view`.
 - Search: `search_saved_items(q)` in Postgres (migration `20261117120000_search.sql`): every word becomes a prefix match (`cream pu` -> `'cream':* & 'pu':*`) on `search_tsv`, ranked, 50 rows, security invoker.
 - Opening a detail screen records one `item_opens` row and `last_opened_at` per visit (client effect guarded by a ref; a reload is a new visit). Weekend retrieval is computed from `item_opens`.
@@ -411,4 +411,13 @@ Left open:
 - Only places with coordinates can be planned: list posts ("10 spots in SD") need Confirm location first.
 - Preferences are not saved (asked each time); no plan history, so time-to-plan is still measured by stopwatch.
 - Each plan makes up to 15 live Place Details calls (Enterprise SKU, 1,000 free a month, cached 1 hour, counted in the 300/day cap).
+
+### 2026-11-30 — v1/15-plan-distances
+
+Built:
+- Plan travel estimates tuned after team testing (Amanda, Albert): a ~16 km San Diego drive was estimated at 47 min (flat 30 km/h) and dropped as "too far". Driving and transit now go faster past the first few km (freeways, express lines), and the longest leg is 45 min by car (was 35) and 60 by transit (was 45). The same drive is now about 30 min and gets planned.
+- Test for that case.
+
+Left open:
+- Still an estimate from distance, not Google directions (traffic, bridges and hills are not seen).
 
