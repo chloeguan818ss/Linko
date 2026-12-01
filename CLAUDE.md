@@ -412,6 +412,16 @@ Left open:
 - Preferences are not saved (asked each time); no plan history, so time-to-plan is still measured by stopwatch.
 - Each plan makes up to 15 live Place Details calls (Enterprise SKU, 1,000 free a month, cached 1 hour, counted in the 300/day cap).
 
+### 2026-12-01 — at/ui-fixes (#20, Amanda)
+
+Built:
+- Things to Learn: the status (Want to / In progress / Done) is a small pill inside each card that opens the phone's picker; the rest of the card still opens the save. The "Learn" tag is gone from these cards and the "More" group is renamed "Other" (`src/app/(app)/learn/learn-screen.tsx`, `src/components/save-card.tsx`).
+- Plan a day: the From/Until time boxes no longer overflow on iPhone Safari; "Start from my location" is now "Use my location" and fits on one line at 375 px (`src/app/(app)/plan/plan-screen.tsx`).
+- Tests: `src/app/(app)/learn/learn-screen.test.tsx` (new), plan screen test updated. CI passed.
+
+Left open:
+- Vercel did not deploy this merge: "Git author AmandaTsai24 must have access to the project on Vercel to create deployments." Only commits by someone with access to the Vercel project deploy. Until team members are added there, a person with access merges PRs to `main` (or redeploys from the Vercel dashboard) so changes go live.
+
 ### 2026-11-30 — v1/15-plan-distances
 
 Built:
