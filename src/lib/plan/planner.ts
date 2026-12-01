@@ -9,7 +9,9 @@
  * - Cafes: at most one, outside meal windows.
  * - Everything else (activity, outdoors, shopping, event, other): outside meal windows.
  * - Distance: travel time is estimated from straight-line distance for the
- *   chosen way of getting around; one leg may not be longer than that mode's limit.
+ *   chosen way of getting around (faster past the first few km by car or transit);
+ *   one leg may not be longer than that mode's limit (45 min by car, 60 transit,
+ *   30 bike, 25 walking).
  *   Each next stop is the closest place that fits the time slot.
  * - Opening hours (Google, live): a place must be open from arrival to leaving.
  *   Places without hours data are allowed and marked "hours unknown".
@@ -81,12 +83,18 @@ const VISIT_MIN: Record<string, number> = {
 };
 export const visitMinutes = (subcategory: string | null) => VISIT_MIN[subcategory ?? "other"] ?? 60;
 
-/** Average door-to-door speed (km/h), fixed overhead (min) and the longest single leg (min) per mode. */
-const MODE: Record<TravelMode, { kmh: number; overhead: number; maxLeg: number }> = {
-  walking: { kmh: 4.5, overhead: 0, maxLeg: 25 },
-  bicycling: { kmh: 14, overhead: 2, maxLeg: 30 },
-  transit: { kmh: 16, overhead: 8, maxLeg: 45 },
-  driving: { kmh: 30, overhead: 5, maxLeg: 35 },
+/**
+ * Speeds (km/h), fixed overhead (min) and the longest single leg (min) per mode.
+ * Driving and transit are faster past the first few km (freeways, express lines):
+ * the first `slowKm` of road go at `kmh`, the rest at `fastKmh`.
+ * Tuned 2026-11-30 after team testing: a single 30 km/h average made a ~20-minute
+ * San Diego freeway drive look like 47 minutes and dropped it as "too far".
+ */
+const MODE: Record<TravelMode, { kmh: number; fastKmh: number; slowKm: number; overhead: number; maxLeg: number }> = {
+  walking: { kmh: 4.5, fastKmh: 4.5, slowKm: 0, overhead: 0, maxLeg: 25 },
+  bicycling: { kmh: 14, fastKmh: 14, slowKm: 0, overhead: 2, maxLeg: 30 },
+  transit: { kmh: 16, fastKmh: 28, slowKm: 3, overhead: 8, maxLeg: 60 },
+  driving: { kmh: 25, fastKmh: 60, slowKm: 4, overhead: 5, maxLeg: 45 },
 };
 export const maxLegMinutes = (mode: TravelMode) => MODE[mode].maxLeg;
 
@@ -99,12 +107,14 @@ export function distanceKm(a: LatLng, b: LatLng): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/** Estimated travel minutes: straight line x 1.3 for real streets, plus the mode's overhead. */
+/** Estimated travel minutes: straight line x 1.3 for real streets, slower first km, plus the mode's overhead. */
 export function travelMinutes(a: LatLng, b: LatLng, mode: TravelMode): number {
   const km = distanceKm(a, b) * 1.3;
   if (km < 0.05) return 0;
   const m = MODE[mode];
-  return Math.max(1, Math.round((km / m.kmh) * 60 + m.overhead));
+  const slow = Math.min(km, m.slowKm || km);
+  const fast = km - slow;
+  return Math.max(1, Math.round((slow / m.kmh + fast / m.fastKmh) * 60 + m.overhead));
 }
 
 const WEEK = 7 * 24 * 60;
