@@ -54,7 +54,7 @@ describe("PlanScreen", () => {
   it("can start from the member's location", async () => {
     const requestPlan = vi.fn(async () => ok);
     render(<PlanScreen requestPlan={requestPlan} locate={async () => ({ lat: 32.88, lng: -117.23 })} now={NOW} />);
-    await userEvent.click(screen.getByRole("button", { name: "Start from my location" }));
+    await userEvent.click(screen.getByRole("button", { name: "Use my location" }));
     expect(requestPlan).toHaveBeenCalledWith(expect.objectContaining({ start: { lat: 32.88, lng: -117.23 }, date: "2026-11-29" }));
   });
 
