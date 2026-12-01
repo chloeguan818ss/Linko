@@ -49,7 +49,7 @@ export function LearnScreen() {
   const known = new Set<string>(GROUPS.map((g) => g.id));
   const groups = [
     ...GROUPS.map((g) => ({ ...g, items: (items ?? []).filter((i) => i.subcategory === g.id) })),
-    { id: "more", label: "More", items: (items ?? []).filter((i) => !known.has(i.subcategory ?? "")) },
+    { id: "other", label: "Other", items: (items ?? []).filter((i) => !known.has(i.subcategory ?? "")) },
   ].filter((g) => g.items.length > 0);
 
   return (
@@ -72,22 +72,9 @@ export function LearnScreen() {
                 </h2>
                 <ul className="space-y-3">
                   {g.items.map((item) => (
-                    <li key={item.id} className="space-y-1">
-                      <SaveCard item={item} />
-                      <label className="flex items-center justify-end gap-2 text-sm text-neutral-600">
-                        Status
-                        <select
-                          value={item.plan_status ?? "saved"}
-                          onChange={(e) => setStatus(item.id!, e.target.value)}
-                          className="h-11 rounded-xl border border-neutral-300 bg-white px-3 text-base text-neutral-900"
-                        >
-                          {Object.entries(PLAN_STATUS_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                    <li key={item.id} className="relative">
+                      <SaveCard item={item} hideCategory reserveCorner />
+                      <StatusPill value={item.plan_status ?? "saved"} onChange={(v) => setStatus(item.id!, v)} />
                     </li>
                   ))}
                 </ul>
@@ -96,6 +83,46 @@ export function LearnScreen() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const PILL_STYLE: Record<string, string> = {
+  saved: "border-neutral-300 bg-white text-neutral-700",
+  scheduled: "border-amber-300 bg-amber-50 text-amber-800",
+  done: "border-accent bg-accent-soft text-accent-strong",
+};
+
+/**
+ * Want to / In progress / Done, shown as a small pill in the card's bottom-right corner.
+ * A real <select> (invisible, covering a 44 px tap area) opens the phone's own picker.
+ * It sits beside the card's link, not inside it, so changing it never opens the save.
+ */
+function StatusPill({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="absolute bottom-1.5 right-1.5 flex h-11 items-center px-1.5">
+      <span
+        aria-hidden
+        className={`pointer-events-none inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium ${PILL_STYLE[value] ?? PILL_STYLE.saved}`}
+      >
+        {value === "done" ? "✓ " : ""}
+        {PLAN_STATUS_LABELS[value] ?? PLAN_STATUS_LABELS.saved}
+        <svg viewBox="0 0 20 20" className="h-3 w-3" fill="currentColor">
+          <path d="M5.5 7.5L10 12l4.5-4.5" stroke="currentColor" strokeWidth="1.8" fill="none" />
+        </svg>
+      </span>
+      <select
+        aria-label="Status"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
+      >
+        {Object.entries(PLAN_STATUS_LABELS).map(([v, label]) => (
+          <option key={v} value={v}>
+            {label}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

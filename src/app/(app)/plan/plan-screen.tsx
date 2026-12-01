@@ -154,13 +154,14 @@ export function PlanScreen({
         </fieldset>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="text-sm font-semibold text-neutral-700">
+          {/* min-w-0 + appearance-none: iOS Safari gives time inputs a wide intrinsic width that overflows the grid column. */}
+          <label className="min-w-0 text-sm font-semibold text-neutral-700">
             From
-            <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-neutral-300 px-3 text-base font-normal" />
+            <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1.5 block h-11 w-full min-w-0 appearance-none rounded-xl border border-neutral-300 bg-white px-3 text-left text-base font-normal" />
           </label>
-          <label className="text-sm font-semibold text-neutral-700">
+          <label className="min-w-0 text-sm font-semibold text-neutral-700">
             Until
-            <input type="time" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-neutral-300 px-3 text-base font-normal" />
+            <input type="time" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1.5 block h-11 w-full min-w-0 appearance-none rounded-xl border border-neutral-300 bg-white px-3 text-left text-base font-normal" />
           </label>
         </div>
 
@@ -180,8 +181,8 @@ export function PlanScreen({
             <button type="submit" disabled={busy !== null} className="min-h-12 rounded-xl bg-accent px-3 font-medium text-white disabled:opacity-50">
               {busy === "planning" ? "Planning…" : "Make my plan"}
             </button>
-            <button type="button" disabled={busy !== null} onClick={useMyLocation} className="min-h-12 rounded-xl border border-neutral-300 bg-white px-3 font-medium disabled:opacity-50">
-              {busy === "locating" ? "Finding you…" : "Start from my location"}
+            <button type="button" disabled={busy !== null} onClick={useMyLocation} className="min-h-12 whitespace-nowrap rounded-xl border border-neutral-300 bg-white px-2 text-[15px] font-medium disabled:opacity-50">
+              {busy === "locating" ? "Finding you…" : "Use my location"}
             </button>
           </div>
         </div>
