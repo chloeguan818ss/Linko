@@ -29,7 +29,18 @@ export type ReadResult =
 
 type Fetcher = (url: string) => Promise<SafeFetchResult>;
 
-const defaultFetcher: Fetcher = (url) => safeFetch(url, { headers: previewRequestHeaders() });
+/** TikTok's public oEmbed endpoint (developers.tiktok.com/doc/embed-videos). No key, no login. */
+export const TIKTOK_OEMBED = "https://www.tiktok.com/oembed";
+
+export function tiktokOembedUrl(postUrl: string): string {
+  return `${TIKTOK_OEMBED}?url=${encodeURIComponent(postUrl)}`;
+}
+
+// The oEmbed API is an official endpoint, so it is asked honestly (no preview-bot user agent).
+const defaultFetcher: Fetcher = (url) =>
+  url.startsWith(`${TIKTOK_OEMBED}?`)
+    ? safeFetch(url, { headers: { accept: "application/json" }, maxBytes: 256 * 1024, timeoutMs: 5000 })
+    : safeFetch(url, { headers: previewRequestHeaders() });
 
 /** Generic titles the sites use when there is no real post behind the link. */
 const GENERIC_TITLES = /^(instagram|tiktok|tiktok - make your day|login • instagram|instagram photos and videos)$/i;
@@ -112,6 +123,51 @@ export function readTikTokTags(tags: Record<string, string>, url: string): ReadF
   return fields;
 }
 
+export type TikTokOembed = { title: string | null; author_name: string | null; thumbnail_url: string | null };
+
+/** Parses a TikTok oEmbed JSON body. Returns null for anything that is not a usable oEmbed answer. */
+export function parseTikTokOembed(body: string): TikTokOembed | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (!data || typeof data !== "object") return null;
+  const d = data as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const out = { title: str(d.title), author_name: str(d.author_name), thumbnail_url: str(d.thumbnail_url) };
+  return out.title || out.author_name || out.thumbnail_url ? out : null;
+}
+
+/**
+ * Adds oEmbed data to what the og: tags gave. oEmbed's `title` is the video's caption,
+ * which the og: tags never carry, so it becomes the caption and the title. The og:
+ * values win for the author and image when both exist (they are what Linko showed before).
+ */
+export function mergeTikTokOembed(fields: ReadFields, o: TikTokOembed): ReadFields {
+  const caption = clip(o.title, 5000);
+  const author = fields.author_name ?? clip(o.author_name, 200);
+  return {
+    ...fields,
+    caption: caption ?? fields.caption,
+    title: clip(caption?.split("\n").find((l) => l.trim()), 120) ?? fields.title ?? clip(author ? `TikTok by ${author}` : null, 120),
+    author_name: author,
+    image_url: fields.image_url ?? o.thumbnail_url,
+  };
+}
+
+/** Asks TikTok's oEmbed API for the post. Never throws: null when it cannot help. */
+async function fetchTikTokOembed(postUrl: string, fetcher: Fetcher): Promise<TikTokOembed | null> {
+  try {
+    const res = await fetcher(tiktokOembedUrl(postUrl));
+    if (res.status >= 400) return null;
+    return parseTikTokOembed(res.body.toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
 /** Turns a fetched preview page into fields. A missing og:title means "could not read". */
 export function readPreviewHtml(html: string, finalUrl: string): ReadResult {
   const tags = parseMetaTags(html);
@@ -139,8 +195,16 @@ export async function readLink(sourceUrl: string, fetcher: Fetcher = defaultFetc
     return { ok: false, reason: `could not fetch: ${(e as Error).message}`, fields: emptyFields(sourceUrl) };
   }
   const finalUrl = res.url;
-  if (res.status >= 400) {
-    return { ok: false, reason: `HTTP ${res.status}`, fields: emptyFields(finalUrl) };
+  const read: ReadResult =
+    res.status >= 400
+      ? { ok: false, reason: `HTTP ${res.status}`, fields: emptyFields(finalUrl) }
+      : readPreviewHtml(res.body.toString("utf8"), finalUrl);
+
+  // TikTok: the og: tags carry no caption, so also ask the oEmbed API, with the full
+  // (resolved, cleaned) post URL. Only when a post id is known, i.e. the link is a real video/photo.
+  if (read.fields.source_app === "tiktok" && read.fields.post_id && read.fields.resolved_url) {
+    const oembed = await fetchTikTokOembed(read.fields.resolved_url, fetcher);
+    if (oembed) return { ok: true, fields: mergeTikTokOembed(read.fields, oembed) };
   }
-  return readPreviewHtml(res.body.toString("utf8"), finalUrl);
+  return read;
 }
