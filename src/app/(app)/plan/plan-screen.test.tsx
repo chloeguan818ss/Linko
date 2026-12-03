@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dayOptions } from "./days";
 import { PlanScreen, type PlanResponse } from "./plan-screen";
 
 afterEach(cleanup);
+beforeEach(() => window.localStorage.clear());
 
 // Sunday Nov 29 2026, 3 pm in Los Angeles.
 const NOW = new Date("2026-11-29T23:00:00Z");
@@ -16,7 +17,7 @@ const ok: PlanResponse = {
   without_location: 2,
   stops: [
     { id: "a", name: "Matcha Cafe", address: "1 Convoy St", subcategory: "cafe", summary: "Iced matcha", slot: "cafe", arrive: "10:06 AM", leave: "10:51 AM", travel_min: 6, hours_known: true },
-    { id: "b", name: "Ramen Shop", address: null, subcategory: "food", summary: null, slot: "lunch", arrive: "11:47 AM", leave: "1:02 PM", travel_min: 5, hours_known: false },
+    { id: "b", name: "Ramen Shop", address: null, subcategory: "food", summary: null, price_level: 2, slot: "lunch", arrive: "11:47 AM", leave: "1:02 PM", travel_min: 5, hours_known: false },
   ],
   skipped: [{ id: "c", name: "Far Beach", reason: "Too far (52 min by car)" }],
   maps_url: "https://www.google.com/maps/dir/?api=1",
@@ -41,14 +42,46 @@ describe("PlanScreen", () => {
     await userEvent.type(screen.getByLabelText("Starting from"), "UC San Diego");
     await userEvent.click(screen.getByRole("button", { name: "Make my plan" }));
 
-    expect(requestPlan).toHaveBeenCalledWith({ date: "2026-11-30", start: { query: "UC San Diego" }, mode: "walking", from: "10:00", to: "21:00" });
+    expect(requestPlan).toHaveBeenCalledWith({
+      date: "2026-11-30",
+      start: { query: "UC San Diego" },
+      mode: "walking",
+      from: "10:00",
+      to: "21:00",
+      max_travel_min: 30, // follows the way of getting around until the member picks one
+      budget: null,
+      pace: "balanced",
+    });
     expect(await screen.findByText("Your day · 2 stops")).toBeTruthy();
     expect(screen.getByText("11:47 AM – 1:02 PM · Lunch")).toBeTruthy();
     expect(screen.getByText("5 min walk")).toBeTruthy();
     expect(screen.getByText("Opening hours unknown, check before you go.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Ramen Shop\s*\$\$$/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open in Google Maps" }).getAttribute("href")).toBe(ok.maps_url);
     expect(screen.getByText("· Too far (52 min by car)")).toBeTruthy();
     expect(screen.getByText(/2 saved places could not be planned/)).toBeTruthy();
+  });
+
+  it("sends the longest trip, budget and pace the member picks, and remembers them", async () => {
+    const requestPlan = vi.fn(async () => ok);
+    render(<PlanScreen requestPlan={requestPlan} now={NOW} />);
+    expect(screen.getByRole("button", { name: "45 min" }).getAttribute("aria-pressed")).toBe("true"); // car default
+    await userEvent.click(screen.getByRole("button", { name: "Transit" }));
+    expect(screen.getByRole("button", { name: "60 min" }).getAttribute("aria-pressed")).toBe("true"); // follows the mode
+    await userEvent.click(screen.getByRole("button", { name: "15 min" }));
+    await userEvent.click(screen.getByRole("button", { name: "Up to $$" }));
+    await userEvent.click(screen.getByRole("button", { name: "Packed, up to 5 stops" }));
+    await userEvent.type(screen.getByLabelText("Starting from"), "Convoy St");
+    await userEvent.click(screen.getByRole("button", { name: "Make my plan" }));
+    expect(requestPlan).toHaveBeenCalledWith(expect.objectContaining({ mode: "transit", max_travel_min: 15, budget: 2, pace: "packed" }));
+
+    // Next visit on this phone starts from the same choices.
+    cleanup();
+    render(<PlanScreen requestPlan={requestPlan} now={NOW} />);
+    expect(screen.getByRole("button", { name: "Transit" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "15 min" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Up to $$" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Packed, up to 5 stops" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("can start from the member's location", async () => {

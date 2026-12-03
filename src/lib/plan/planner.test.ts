@@ -6,6 +6,7 @@ import {
   makePlan,
   mapsDirectionsUrl,
   opensThatDay,
+  PACE_STOPS,
   parseTime,
   travelMinutes,
   type PlanCandidate,
@@ -21,7 +22,13 @@ const daily = (from: number, to: number): OpeningPeriod[] =>
   [0, 1, 2, 3, 4, 5, 6].map((d) => ({ open: { day: d, minute: from * 60 }, close: { day: d, minute: to * 60 } }));
 
 let n = 0;
-const place = (name: string, subcategory: string, at: { lat: number; lng: number }, periods: OpeningPeriod[] | null = daily(8, 22)): PlanCandidate => ({
+const place = (
+  name: string,
+  subcategory: string,
+  at: { lat: number; lng: number },
+  periods: OpeningPeriod[] | null = daily(8, 22),
+  priceLevel: number | null = null,
+): PlanCandidate => ({
   id: `id-${++n}`,
   name,
   summary: null,
@@ -31,6 +38,7 @@ const place = (name: string, subcategory: string, at: { lat: number; lng: number
   google_place_id: `place-${n}`,
   address: null,
   periods,
+  priceLevel,
 });
 
 const plan = (candidates: PlanCandidate[], over: Partial<Parameters<typeof makePlan>[0]> = {}) =>
@@ -106,7 +114,7 @@ describe("makePlan", () => {
     const farAway = { lat: START.lat + 0.3, lng: START.lng }; // ~33 km
     const walk = plan([place("Far beach", "outdoors", farAway), place("Nearby park", "outdoors", near(0.003))], { mode: "walking" });
     expect(names(walk)).toEqual(["Nearby park"]);
-    expect(walk.skipped[0].reason).toMatch(/^Too far \(\d+ min on foot\)$/);
+    expect(walk.skipped[0].reason).toMatch(/^Too far \(\d+ min on foot, your limit is 25\)$/);
   });
 
   it("goes to the closest fitting place next", () => {
@@ -124,7 +132,48 @@ describe("makePlan", () => {
     const many = Array.from({ length: 8 }, (_, i) => place(`Shop ${i}`, "shopping", near(0.001 * (i + 1))));
     const p = plan(many, { fromMin: 8 * 60, toMin: 23 * 60, maxStops: 3 });
     expect(p.stops).toHaveLength(3);
-    expect(p.skipped.every((s) => s.reason === "Plan is full (3 stops)")).toBe(true);
+    expect(p.skipped.every((s) => s.reason === "Plan is full (3 stops). Pick a busier pace for more")).toBe(true);
+  });
+
+  it("uses the member's longest trip per stop instead of the mode's limit", () => {
+    const across = { lat: START.lat - 0.145, lng: START.lng }; // ~32 min by car
+    expect(names(plan([place("Downtown museum", "activity", across)]))).toEqual(["Downtown museum"]); // car default 45
+    const strict = plan([place("Downtown museum", "activity", across), place("Close park", "outdoors", near(0.004))], { maxLegMin: 15 });
+    expect(names(strict)).toEqual(["Close park"]);
+    expect(strict.skipped[0].reason).toMatch(/^Too far \(\d+ min by car, your limit is 15\)$/);
+    const farAway = { lat: START.lat + 0.03, lng: START.lng }; // ~4.3 km, about an hour on foot
+    expect(names(plan([place("Far park", "outdoors", farAway)], { mode: "walking" }))).toEqual([]);
+    expect(names(plan([place("Far park", "outdoors", farAway)], { mode: "walking", maxLegMin: 60 }))).toEqual(["Far park"]);
+  });
+
+  it("leaves out places above the budget and keeps places with no price level", () => {
+    const saves = [
+      place("Omakase", "food", near(0.003), daily(8, 22), 4),
+      place("Ramen shop", "food", near(0.006), daily(8, 22), 1),
+      place("Steakhouse", "food", near(0.004), daily(8, 22), 3),
+      place("Free park", "outdoors", near(0.002), daily(6, 22), 0),
+      place("Museum", "activity", near(0.005), daily(8, 22), null),
+    ];
+    const p = plan(saves, { maxPriceLevel: 2 });
+    expect(names(p)).toContain("Ramen shop");
+    expect(names(p)).not.toContain("Omakase");
+    expect(names(p)).not.toContain("Steakhouse");
+    expect(p.skipped.find((s) => s.candidate.name === "Omakase")?.reason).toBe("Over your budget ($$$$)");
+    expect(p.skipped.find((s) => s.candidate.name === "Steakhouse")?.reason).toBe("Over your budget ($$$)");
+    expect(p.stops.length + p.skipped.length).toBe(5);
+    // Any budget: the closest food place wins lunch.
+    expect(plan(saves).stops.find((s) => s.slot === "lunch")?.candidate.name).toBe("Omakase");
+  });
+
+  it("follows the pace: relaxed 2, balanced 3, packed 5 stops", () => {
+    expect(PACE_STOPS).toEqual({ relaxed: 2, balanced: 3, packed: 5 });
+    const many = Array.from({ length: 8 }, (_, i) => place(`Shop ${i}`, "shopping", near(0.001 * (i + 1))));
+    const relaxed = plan(many, { fromMin: 8 * 60, toMin: 23 * 60, maxStops: PACE_STOPS.relaxed });
+    expect(relaxed.stops).toHaveLength(2);
+    expect(relaxed.skipped[0].reason).toBe("Plan is full (2 stops). Pick a busier pace for more");
+    const packed = plan(many, { fromMin: 8 * 60, toMin: 23 * 60, maxStops: PACE_STOPS.packed });
+    expect(packed.stops).toHaveLength(5);
+    expect(packed.skipped[0].reason).toBe("Plan is full (5 stops)");
   });
 
   it("returns an empty plan with no candidates", () => {
