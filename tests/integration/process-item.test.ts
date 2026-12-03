@@ -98,6 +98,7 @@ describe("processItem classify step (local Supabase, AI mocked)", () => {
     category: "learn" as const,
     subcategory: "recipe" as const,
     topic: "strawberry cake",
+    places: [],
     place_name: null,
     location_hint: "Brooklyn",
     summary: "Bakery shows its strawberry cake recipe",
@@ -164,7 +165,7 @@ describe("processItem with text the member supplied (local Supabase)", () => {
   const classified = {
     kind: "classified" as const, model: "m", usedImage: false,
     classification: {
-      category: "learn" as const, subcategory: "recipe" as const, topic: "chicken rice", place_name: null, location_hint: null,
+      category: "learn" as const, subcategory: "recipe" as const, topic: "chicken rice", places: [], place_name: null, location_hint: null,
       summary: "Hainanese chicken rice at home", search_keywords: ["chicken rice", "hainanese", "recipe", "rice", "chicken"],
       needs_others: false, confidence: 0.9,
     },

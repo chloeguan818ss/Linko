@@ -51,6 +51,7 @@ export async function POST(request: Request) {
     without_location: withoutLocation,
     stops: plan.stops.map((p) => ({
       id: p.candidate.id,
+      item_id: p.candidate.item_id,
       name: p.candidate.name,
       address: p.candidate.address,
       subcategory: p.candidate.subcategory,
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
       travel_min: p.travelMin,
       hours_known: p.hoursKnown,
     })),
-    skipped: plan.skipped.map((x) => ({ id: x.candidate.id, name: x.candidate.name, reason: x.reason })),
+    skipped: plan.skipped.map((x) => ({ id: x.candidate.id, item_id: x.candidate.item_id, name: x.candidate.name, reason: x.reason })),
     maps_url: mapsDirectionsUrl(start, plan.stops.map((p) => p.candidate), mode),
   });
 }

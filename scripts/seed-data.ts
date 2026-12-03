@@ -156,3 +156,41 @@ export function seedItems(userId: string, now = Date.now()): Insert[] {
   ];
   return items;
 }
+
+type PlaceInsert = Database["public"]["Tables"]["item_places"]["Insert"];
+type SeededRow = Pick<
+  Database["public"]["Tables"]["saved_items"]["Row"],
+  "id" | "user_id" | "post_id" | "place_name" | "location_hint" | "google_place_id" | "latitude" | "longitude" | "place_fetched_at" | "location_confirmed"
+>;
+export const SEEDED_COLUMNS = "id, user_id, post_id, place_name, location_hint, google_place_id, latitude, longitude, place_fetched_at, location_confirmed";
+
+/**
+ * Places for the seeded saves (item_places, where locations live): each save's
+ * own place as its first place, plus a second spot in the taco post and the
+ * night market as an activity with a time (no location yet).
+ */
+export function seedPlaces(rows: SeededRow[], now = Date.now()): PlaceInsert[] {
+  const out: PlaceInsert[] = [];
+  for (const r of rows) {
+    if (r.place_name) {
+      out.push({
+        saved_item_id: r.id, user_id: r.user_id, position: 0, name: r.place_name, location_hint: r.location_hint,
+        added_by: r.location_confirmed ? "member" : "ai", google_place_id: r.google_place_id, latitude: r.latitude, longitude: r.longitude,
+        place_fetched_at: r.place_fetched_at, place_lookup_at: r.place_fetched_at, location_confirmed: Boolean(r.location_confirmed),
+      });
+    }
+    if (r.post_id === `${SEED_PREFIX}02`) {
+      out.push({
+        saved_item_id: r.id, user_id: r.user_id, position: 1, name: "Pier Churro Cart", location_hint: "Ocean Beach Pier", added_by: "ai",
+        google_place_id: "seed-place-pier-churros", latitude: 32.7489, longitude: -117.2541, place_fetched_at: new Date(now - 3 * HOUR).toISOString(),
+        place_lookup_at: new Date(now - 3 * HOUR).toISOString(), location_confirmed: false,
+      });
+    }
+    if (r.post_id === `${SEED_PREFIX}06`) {
+      out.push({ saved_item_id: r.id, user_id: r.user_id, position: 0, name: "Convoy Street", activity: "Night market", when_text: "Saturday 5-10 pm", location_hint: "San Diego", added_by: "ai" });
+    }
+  }
+  // One bulk insert: every row needs every key (a missing key is sent as null, not the column default).
+  const blank = { activity: null, when_text: null, location_hint: null, google_place_id: null, latitude: null, longitude: null, place_fetched_at: null, place_lookup_at: null, location_confirmed: false };
+  return out.map((p) => ({ ...blank, ...p }));
+}

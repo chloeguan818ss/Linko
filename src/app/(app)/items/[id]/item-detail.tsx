@@ -7,7 +7,7 @@ import { needsInput, PLAN_STATUS_LABELS, sourceLabel, timeAgo } from "@/lib/form
 import type { Database } from "@/lib/database.types";
 import { createClient } from "@/lib/supabase/client";
 import { NeedsInputBox } from "./needs-input-box";
-import { PlaceSection } from "./place-section";
+import { PlacesSection, type ItemPlace } from "./place-section";
 import { PostEmbed } from "./post-embed";
 import { WrongCategory, type CategoryPatch } from "./wrong-category";
 
@@ -34,7 +34,7 @@ function useRecordOpen(itemId: string) {
   }, [itemId]);
 }
 
-export function ItemDetail({ item }: { item: DetailItem }) {
+export function ItemDetail({ item, places = [] }: { item: DetailItem; places?: ItemPlace[] }) {
   const router = useRouter();
   useRecordOpen(item.id!);
 
@@ -82,9 +82,7 @@ export function ItemDetail({ item }: { item: DetailItem }) {
         <WrongCategory category={item.category} subcategory={item.subcategory} confirmed={Boolean(item.category_confirmed)} save={saveCategory} />
       ) : null}
 
-      {item.category === "place" ? (
-        <PlaceSection itemId={id} placeName={item.place_name} googlePlaceId={item.google_place_id} locationConfirmed={Boolean(item.location_confirmed)} />
-      ) : null}
+      {item.category === "place" || places.length > 0 ? <PlacesSection itemId={id} places={places} /> : null}
 
       <NoteEditor itemId={id} initial={item.user_note ?? ""} />
 

@@ -38,7 +38,7 @@ export const DEFAULT_RULES = [
   "Photo or outfit ideas with no named location are other / inspiration. Named spots to go to are place / activity.",
   "A product haul that names the store is place / shopping. Without a store it is other / inspiration.",
   "When a post mixes a place to go with what to do there or afterwards, sort it by the place (the first thing the person would do) and put the purpose in topic, summary and search_keywords. Example: buying pizza ingredients at Trader Joe's is place / shopping with topic \"pizza night ingredients\" and keywords such as pizza, dinner, groceries.",
-  "Never invent a business name. If no specific place is named or clearly shown, place_name is null. A city alone goes in location_hint, not place_name.",
+  "Never invent a business name. If no specific place is named or clearly shown, places is empty. A city alone goes in location_hint, not in places.",
   "Use only what is in the provided text and image. Captions may be in any language; answer in English but keep proper names as written.",
   "If the title, caption and image together say too little to decide, return other / other with confidence below 0.4.",
 ];
@@ -144,8 +144,12 @@ ${exampleLines}
 Fields:
 - category, subcategory: from the two-layer list above; the subcategory must be one listed under the chosen category. Pick the most specific one that fits; use "other" only if none does.
 - topic: 1 to 4 words naming the subject, e.g. "matcha latte", "sourdough bread", "hiking trail".
-- place_name: the specific business or place named or clearly shown, exactly as written; otherwise null.
-- location_hint: the city or neighborhood mentioned, or null.
+- places: every specific place, venue or activity location the post names or clearly shows, in the order the post gives them (at most 10). Empty if none. One entry per place; a post listing "5 cafes in North Park" has 5 entries. Each entry:
+  - name: the business, venue or spot exactly as written (e.g. "Balboa Park", "Better Buzz Coffee"). Never invented.
+  - activity: for an activity or event, its name (e.g. "December Nights", "Sunset kayak tour"); null for a plain restaurant, cafe or shop.
+  - when: the date, days or time given for it, as written (e.g. "Dec 5-6, 5-11 pm", "Saturdays 8 am-1 pm"); null if none.
+  - location_hint: that place's address, neighborhood or city if given, else null.
+- location_hint: the city or neighborhood the post as a whole is about, or null.
 - summary: one plain line of 12 words or fewer, shown on the save's card.
 - search_keywords: 5 to 10 lowercase words or short phrases a person would type to find this later, including the dish, item or activity name.
 - needs_others: true if this is best done with other people (a group activity, a party venue), false if it is clearly a solo thing, null if unclear.

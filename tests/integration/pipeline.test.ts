@@ -56,7 +56,7 @@ vi.mock("@anthropic-ai/sdk", () => {
           stop_reason: "end_turn",
           usage: { input_tokens: 900, output_tokens: 120, cache_read_input_tokens: 0 },
           parsed_output: {
-            category: "place", subcategory: "cafe", topic: "matcha latte", place_name: "Hidden Cafe", location_hint: "Sawtelle, Los Angeles",
+            category: "place", subcategory: "cafe", topic: "matcha latte", places: [{ name: "Hidden Cafe", activity: null, when: null, location_hint: null }], place_name: "Hidden Cafe", location_hint: "Sawtelle, Los Angeles",
             summary: "Hidden Sawtelle cafe with a standout matcha latte",
             search_keywords: ["matcha", "matcha latte", "cafe", "sawtelle", "los angeles"], needs_others: false, confidence: 0.92,
           },

@@ -13,17 +13,17 @@ function db(rows: Record<string, unknown>[]) {
   return { from: vi.fn(() => ({ select: vi.fn(() => ({ eq })) })) } as never;
 }
 
-const row = (id: string, over: Record<string, unknown> = {}) => ({
+/** One item_places row with its save (the shape the query returns). */
+const row = (id: string, over: Record<string, unknown> = {}, item: Record<string, unknown> = {}) => ({
   id,
-  place_name: `Place ${id}`,
-  title: null,
-  summary: `Summary ${id}`,
-  subcategory: "food",
+  saved_item_id: `item-${id}`,
+  name: `Place ${id}`,
+  activity: null,
   latitude: START.lat + 0.01,
   longitude: START.lng,
   google_place_id: null,
-  plan_status: "saved",
   ...over,
+  saved_items: { summary: `Summary ${id}`, subcategory: "food", plan_status: "saved", ...item },
 });
 
 beforeEach(() => clearPlaceDetailsCache());
@@ -31,13 +31,31 @@ beforeEach(() => clearPlaceDetailsCache());
 describe("loadCandidates", () => {
   it("uses located place saves that are not done, and counts the ones without a location", async () => {
     const r = await loadCandidates(
-      db([row("a"), row("b", { plan_status: "done" }), row("c", { plan_status: "dismissed" }), row("d", { latitude: null, longitude: null })]),
+      db([row("a"), row("b", {}, { plan_status: "done" }), row("c", {}, { plan_status: "dismissed" }), row("d", { latitude: null, longitude: null })]),
       START,
       { apiKey: "" },
     );
     expect(r.candidates.map((c) => c.id)).toEqual(["a"]);
     expect(r.withoutLocation).toBe(1);
-    expect(r.candidates[0]).toMatchObject({ name: "Place a", periods: null, address: null });
+    expect(r.candidates[0]).toMatchObject({ name: "Place a", item_id: "item-a", periods: null, address: null });
+  });
+
+  it("plans each place of a save with several places, and names an activity with its venue", async () => {
+    const r = await loadCandidates(
+      db([
+        row("a1", { saved_item_id: "list" }),
+        row("a2", { saved_item_id: "list", latitude: START.lat + 0.02 }),
+        row("m", { name: "Balboa Park", activity: "December Nights" }),
+      ]),
+      START,
+      { apiKey: "" },
+    );
+    expect(r.candidates.map((c) => [c.id, c.item_id])).toEqual([
+      ["a1", "list"],
+      ["m", "item-m"],
+      ["a2", "list"],
+    ]);
+    expect(r.candidates.find((c) => c.id === "m")!.name).toBe("December Nights (Balboa Park)");
   });
 
   it("keeps the nearest places only", async () => {

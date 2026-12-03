@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { safeFetch } from "@/lib/capture/safe-fetch";
 import { buildSystemPrompt, loadCategoryRules } from "./prompt";
-import { ClassificationOutputFormat, ClassificationSchema, type Classification } from "./schema";
+import { ClassificationOutputFormat, ClassificationSchema, withPlaceName, type Classification } from "./schema";
 import { fitSubcategory, isValidPair } from "@/lib/taxonomy";
 
 export type ClassifyInput = {
@@ -125,7 +125,7 @@ export async function classifyItem(input: ClassifyInput, deps: ClassifyDeps = {}
     }
     const checked = ClassificationSchema.safeParse(response.parsed_output);
     if (checked.success) {
-      const c = checked.data;
+      const c = withPlaceName(checked.data);
       // Two layers: the subcategory must belong to the category. First time, ask again;
       // second time, keep the category (what accuracy is measured on) and fall back to "other".
       if (!isValidPair(c.category, c.subcategory)) {

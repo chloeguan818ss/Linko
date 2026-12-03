@@ -50,7 +50,7 @@ After editing, rerun `npm run eval` and compare `eval/report.md`.
 - Photo or outfit ideas with no named location are other / inspiration. Named spots to go to are place / activity.
 - A product haul that names the store is place / shopping. Without a store it is other / inspiration.
 - When a post mixes a place to go with what to do there or afterwards, sort it by the place (the first thing the person would do) and put the purpose in topic, summary and search_keywords. Example: buying pizza ingredients at Trader Joe's is place / shopping with topic "pizza night ingredients" and keywords such as pizza, dinner, groceries.
-- Never invent a business name. If no specific place is named or clearly shown, place_name is null. A city alone goes in location_hint, not place_name.
+- Never invent a business name. If no specific place is named or clearly shown, places is empty. A city alone goes in location_hint, not in places.
 - Use only what is in the provided text and image. Captions may be in any language; answer in English but keep proper names as written.
 - If the title, caption and image together say too little to decide, return other / other with confidence below 0.4.
 

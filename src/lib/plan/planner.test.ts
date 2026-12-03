@@ -23,6 +23,7 @@ const daily = (from: number, to: number): OpeningPeriod[] =>
 let n = 0;
 const place = (name: string, subcategory: string, at: { lat: number; lng: number }, periods: OpeningPeriod[] | null = daily(8, 22)): PlanCandidate => ({
   id: `id-${++n}`,
+  item_id: `item-${n}`,
   name,
   summary: null,
   subcategory,

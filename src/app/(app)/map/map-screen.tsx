@@ -8,20 +8,49 @@ import { loadGoogleMaps, SAN_DIEGO } from "@/lib/google-maps";
 import { CARD_COLUMNS, type SaveCardData } from "@/lib/saves";
 import { createClient } from "@/lib/supabase/client";
 
+/** One place of a save (item_places), with the save it belongs to. A save with several places gets several pins. */
+export type MapPlace = {
+  id: string;
+  name: string;
+  activity: string | null;
+  when_text: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  location_confirmed: boolean;
+  item: SaveCardData;
+};
+
+type PlaceRow = Omit<MapPlace, "item"> & { saved_item_id: string };
+
+export function mapData(items: SaveCardData[], places: PlaceRow[]) {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const all: MapPlace[] = [];
+  for (const p of places) {
+    const item = byId.get(p.saved_item_id);
+    if (item) all.push({ id: p.id, name: p.name, activity: p.activity, when_text: p.when_text, latitude: p.latitude, longitude: p.longitude, location_confirmed: p.location_confirmed, item });
+  }
+  const pinned = all.filter((p) => p.location_confirmed && p.latitude !== null && p.longitude !== null);
+  // Saves with a place still to confirm or find, or a place save with no place at all.
+  const withPlaces = new Set(all.map((p) => p.item.id));
+  const needsLocation = items.filter((i) => all.some((p) => p.item.id === i.id && !p.location_confirmed) || (i.category === "place" && !withPlaces.has(i.id)));
+  return { pinned, needsLocation };
+}
+
 export function MapScreen({ apiKey, mapId }: { apiKey: string | null; mapId: string }) {
-  const [places, setPlaces] = useState<SaveCardData[] | null>(null);
+  const [data, setData] = useState<{ pinned: MapPlace[]; needsLocation: SaveCardData[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<SaveCardData | null>(null);
+  const [selected, setSelected] = useState<MapPlace | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
-    const { data, error } = await createClient()
-      .from("saved_items_view")
-      .select(CARD_COLUMNS)
-      .eq("category", "place")
-      .order("saved_at", { ascending: false });
-    if (error) setError("Could not load your places.");
-    else setPlaces((data ?? []) as SaveCardData[]);
+    const db = createClient();
+    const [items, places] = await Promise.all([
+      db.from("saved_items_view").select(CARD_COLUMNS).order("saved_at", { ascending: false }),
+      db.from("item_places").select("id, saved_item_id, name, activity, when_text, latitude, longitude, location_confirmed").order("position"),
+    ]);
+    if (items.error || places.error) return setError("Could not load your places.");
+    const list = ((items.data ?? []) as SaveCardData[]).filter((i) => i.plan_status !== "dismissed");
+    setData(mapData(list, places.data ?? []));
   }, []);
 
   useEffect(() => {
@@ -29,15 +58,15 @@ export function MapScreen({ apiKey, mapId }: { apiKey: string | null; mapId: str
     void load();
   }, [load]);
 
-  const pinned = (places ?? []).filter((p) => p.location_confirmed && p.latitude !== null && p.longitude !== null);
-  const needsLocation = (places ?? []).filter((p) => !p.location_confirmed);
+  const pinned = data?.pinned ?? [];
+  const needsLocation = data?.needsLocation ?? [];
 
   return (
     <div>
       <h1 className="sr-only">Map</h1>
       {error ? (
         <ErrorState message={error} onRetry={load} />
-      ) : places === null ? (
+      ) : data === null ? (
         <ListLoading rows={1} label="Loading places" />
       ) : (
         <>
@@ -68,7 +97,8 @@ export function MapScreen({ apiKey, mapId }: { apiKey: string | null; mapId: str
 
           {selected ? (
             <div className="mt-3">
-              <SaveCard item={selected} />
+              <PlaceLine place={selected} />
+              <SaveCard item={selected.item} />
             </div>
           ) : null}
 
@@ -80,7 +110,8 @@ export function MapScreen({ apiKey, mapId }: { apiKey: string | null; mapId: str
             <ul className="mt-3 space-y-3">
               {pinned.map((p) => (
                 <li key={p.id}>
-                  <SaveCard item={p} />
+                  <PlaceLine place={p} />
+                  <SaveCard item={p.item} />
                 </li>
               ))}
             </ul>
@@ -91,7 +122,16 @@ export function MapScreen({ apiKey, mapId }: { apiKey: string | null; mapId: str
   );
 }
 
-function GoogleMap({ apiKey, mapId, pins, onSelect }: { apiKey: string; mapId: string; pins: SaveCardData[]; onSelect: (p: SaveCardData) => void }) {
+function PlaceLine({ place }: { place: MapPlace }) {
+  return (
+    <p className="mb-1 text-sm font-medium text-neutral-800">
+      {place.activity ? `${place.activity} at ${place.name}` : place.name}
+      {place.when_text ? <span className="font-normal text-neutral-600"> · {place.when_text}</span> : null}
+    </p>
+  );
+}
+
+function GoogleMap({ apiKey, mapId, pins, onSelect }: { apiKey: string; mapId: string; pins: MapPlace[]; onSelect: (p: MapPlace) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
 
@@ -111,7 +151,7 @@ function GoogleMap({ apiKey, mapId, pins, onSelect }: { apiKey: string; mapId: s
         const bounds = new LatLngBounds();
         for (const p of pins) {
           const position = { lat: p.latitude!, lng: p.longitude! };
-          const marker = new AdvancedMarkerElement({ map, position, title: p.place_name ?? p.summary ?? "Place", gmpClickable: true });
+          const marker = new AdvancedMarkerElement({ map, position, title: p.activity ? `${p.activity} at ${p.name}` : p.name, gmpClickable: true });
           marker.addListener("gmp-click", () => onSelect(p));
           markers.push(marker);
           bounds.extend(position);

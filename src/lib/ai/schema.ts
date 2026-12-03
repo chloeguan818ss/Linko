@@ -10,7 +10,14 @@ export const ClassificationOutputFormat = z.object({
   category: z.enum(CATEGORIES),
   subcategory: z.enum(SUBCATEGORIES),
   topic: z.string(),
-  place_name: z.string().nullable(),
+  places: z.array(
+    z.object({
+      name: z.string(),
+      activity: z.string().nullable(),
+      when: z.string().nullable(),
+      location_hint: z.string().nullable(),
+    }),
+  ),
   location_hint: z.string().nullable(),
   summary: z.string(),
   search_keywords: z.array(z.string()),
@@ -20,10 +27,34 @@ export const ClassificationOutputFormat = z.object({
 
 const blankToNull = (v: string | null) => (v && v.trim() ? v.trim() : null);
 
+/** Most places kept from one post (a "25 best tacos" list keeps the first 10). */
+export const MAX_PLACES = 10;
+
+const clip = (v: string | null, max = 200) => (v ? v.slice(0, max) : null);
+
+export const PlaceSchema = z.object({
+  name: z.string().transform((s) => s.trim().slice(0, 200)),
+  activity: z.string().nullable().transform((v) => clip(blankToNull(v))),
+  when: z.string().nullable().transform((v) => clip(blankToNull(v))),
+  location_hint: z.string().nullable().transform((v) => clip(blankToNull(v))),
+});
+export type ExtractedPlace = z.output<typeof PlaceSchema>;
+
 /** Full validation of what came back. A failure triggers one retry, then the step fails. */
 export const ClassificationSchema = ClassificationOutputFormat.extend({
   topic: z.string().trim().min(1).max(80),
-  place_name: z.string().nullable().transform(blankToNull),
+  places: z.array(PlaceSchema).transform((ps) => {
+    const seen = new Set<string>();
+    return ps
+      .filter((p) => p.name)
+      .filter((p) => {
+        const k = `${p.name.toLowerCase()}|${(p.activity ?? "").toLowerCase()}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, MAX_PLACES);
+  }),
   location_hint: z.string().nullable().transform(blankToNull),
   summary: z
     .string()
@@ -38,4 +69,12 @@ export const ClassificationSchema = ClassificationOutputFormat.extend({
   confidence: z.number().min(0).max(1),
 });
 
-export type Classification = z.output<typeof ClassificationSchema>;
+/**
+ * What classifyItem returns. place_name is the first place's name (stored on
+ * saved_items as a copy of the first place, see the item_places migration).
+ */
+export type Classification = z.output<typeof ClassificationSchema> & { place_name: string | null };
+
+export function withPlaceName(c: z.output<typeof ClassificationSchema>): Classification {
+  return { ...c, place_name: c.places[0]?.name ?? null };
+}

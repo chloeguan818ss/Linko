@@ -14,5 +14,11 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
   // RLS: another member's save is simply not found.
   const { data: item } = await supabase.from("saved_items_view").select(COLUMNS).eq("id", id).maybeSingle();
   if (!item) notFound();
-  return <ItemDetail key={item.id} item={item} />;
+  const { data: places } = await supabase
+    .from("item_places")
+    .select("id, name, activity, when_text, google_place_id, location_confirmed")
+    .eq("saved_item_id", id)
+    .order("position")
+    .order("created_at");
+  return <ItemDetail key={item.id} item={item} places={places ?? []} />;
 }

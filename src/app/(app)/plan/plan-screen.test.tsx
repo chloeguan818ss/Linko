@@ -15,10 +15,10 @@ const ok: PlanResponse = {
   considered: 4,
   without_location: 2,
   stops: [
-    { id: "a", name: "Matcha Cafe", address: "1 Convoy St", subcategory: "cafe", summary: "Iced matcha", slot: "cafe", arrive: "10:06 AM", leave: "10:51 AM", travel_min: 6, hours_known: true },
-    { id: "b", name: "Ramen Shop", address: null, subcategory: "food", summary: null, slot: "lunch", arrive: "11:47 AM", leave: "1:02 PM", travel_min: 5, hours_known: false },
+    { id: "a", item_id: "item-a", name: "Matcha Cafe", address: "1 Convoy St", subcategory: "cafe", summary: "Iced matcha", slot: "cafe", arrive: "10:06 AM", leave: "10:51 AM", travel_min: 6, hours_known: true },
+    { id: "b", item_id: "item-b", name: "Ramen Shop", address: null, subcategory: "food", summary: null, slot: "lunch", arrive: "11:47 AM", leave: "1:02 PM", travel_min: 5, hours_known: false },
   ],
-  skipped: [{ id: "c", name: "Far Beach", reason: "Too far (52 min by car)" }],
+  skipped: [{ id: "c", item_id: "item-c", name: "Far Beach", reason: "Too far (52 min by car)" }],
   maps_url: "https://www.google.com/maps/dir/?api=1",
 };
 

@@ -10,7 +10,7 @@ import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../src/lib/database.types";
 import { addDays, localDate, mondayOf, startOfDay, TEAM_TIMEZONE } from "../src/lib/metrics/time";
-import { SEED_PREFIX, seedItems } from "./seed-data";
+import { SEED_PREFIX, seedItems, SEEDED_COLUMNS, seedPlaces } from "./seed-data";
 
 async function main() {
   const envFile = path.join(process.cwd(), ".env.local");
@@ -33,8 +33,10 @@ async function main() {
   if (!user) throw new Error(email ? `No local user with email ${email}.` : "No local users yet. Sign in once at http://localhost:3000 first.");
 
   await db.from("saved_items").delete().eq("user_id", user.id).like("post_id", `${SEED_PREFIX}%`);
-  const { data: inserted, error: insertError } = await db.from("saved_items").insert(seedItems(user.id)).select("id, saved_at");
+  const { data: inserted, error: insertError } = await db.from("saved_items").insert(seedItems(user.id)).select(`saved_at, ${SEEDED_COLUMNS}`);
   if (insertError) throw insertError;
+  const { error: placesError } = await db.from("item_places").insert(seedPlaces(inserted));
+  if (placesError) throw placesError;
 
   // A few opens so /admin/metrics has weekend retrieval to show: saves that existed
   // last weekend are opened on that Saturday or Sunday (Los Angeles), plus one

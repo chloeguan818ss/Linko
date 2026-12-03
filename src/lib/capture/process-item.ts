@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClassifyInput, ClassifyResult } from "@/lib/ai/classify";
+import type { ExtractedPlace } from "@/lib/ai/schema";
 import type { Database } from "@/lib/database.types";
 import type { FindPlaceInput, PlaceCandidate, PlacesOutcome } from "@/lib/places";
 import { readLink, type ReadResult } from "./read-link";
@@ -72,8 +73,10 @@ export const LOW_CONFIDENCE = 0.4;
 /**
  * Step 2: sort the post with the AI. Writes category (unless the member already
  * confirmed one), ai_category (only the first time: the AI's original answer),
- * subcategory, topic, summary, search_keywords, ai_confidence, place_name,
- * needs_others and location_hint (for the place lookup step).
+ * subcategory, topic, summary, search_keywords, ai_confidence, needs_others
+ * and location_hint, and the post's places and activities (item_places, see
+ * savePlaces). saved_items.place_name is a copy of the first place, kept by a
+ * database trigger.
  */
 export const classifyStep: PipelineStep = {
   name: "classify",
@@ -103,55 +106,104 @@ export const classifyStep: PipelineStep = {
       summary: c.summary,
       search_keywords: c.search_keywords,
       ai_confidence: c.confidence,
-      ...(ctx.item.location_confirmed ? {} : { place_name: c.place_name }),
       needs_others: c.needs_others,
       location_hint: c.location_hint,
     });
+    await savePlaces(deps.db, ctx.item.id, c.places);
     if (c.confidence < LOW_CONFIDENCE) ctx.stop = { status: "needs_input", error: "low confidence" };
   },
 };
 
+const placeKey = (name: string) => name.trim().toLowerCase();
+
 /**
- * Step 3: find the place on Google. Runs only for category "place" with a
- * place_name, and not when the member already confirmed a location. Stores the
- * top candidate's google_place_id and coordinates (location_confirmed = false).
- * No candidate, the daily cap or a Places error never fails the item: the
- * location stays empty and the save shows under "Needs a location".
+ * Writes the AI's places for a save. Places the member added or confirmed are
+ * kept as they are; the AI's earlier unconfirmed places are replaced by this
+ * answer. A new place with the same name as a kept one is not added twice.
+ */
+export async function savePlaces(db: Db, itemId: string, places: ExtractedPlace[]) {
+  const { data: existing, error } = await db
+    .from("item_places")
+    .select("id, name, position, added_by, location_confirmed")
+    .eq("saved_item_id", itemId);
+  if (error) throw new Error(`load places: ${error.message}`);
+  const kept = (existing ?? []).filter((p) => p.added_by === "member" || p.location_confirmed);
+  const replaced = (existing ?? []).filter((p) => !kept.includes(p)).map((p) => p.id);
+  if (replaced.length) {
+    const del = await db.from("item_places").delete().in("id", replaced);
+    if (del.error) throw new Error(`replace places: ${del.error.message}`);
+  }
+  const keptNames = new Set(kept.map((p) => placeKey(p.name)));
+  const fresh = places.filter((p) => !keptNames.has(placeKey(p.name)));
+  if (fresh.length === 0) return;
+  const { data: owner } = await db.from("saved_items").select("user_id").eq("id", itemId).single();
+  // Kept places go first only if the member confirmed them; otherwise the post's order wins.
+  let position = kept.length ? Math.max(...kept.map((p) => p.position)) + 1 : 0;
+  const ins = await db.from("item_places").insert(
+    fresh.map((p) => ({
+      saved_item_id: itemId,
+      user_id: owner!.user_id,
+      position: position++,
+      name: p.name,
+      activity: p.activity,
+      when_text: p.when,
+      location_hint: p.location_hint,
+      added_by: "ai",
+    })),
+  );
+  if (ins.error) throw new Error(`save places: ${ins.error.message}`);
+}
+
+/**
+ * Step 3: find each place on Google. Runs only for category "place", for the
+ * save's places that have no Google match yet and were never looked up (never
+ * over a location the member confirmed). Stores each top candidate's
+ * google_place_id and coordinates (location_confirmed stays false until the
+ * member confirms). No candidate, the daily cap or a Places error never fails
+ * the item: that place stays without a location ("Needs a location").
  */
 export const locateStep: PipelineStep = {
   name: "locate",
   async run(ctx, deps) {
     const item = { ...ctx.item, ...ctx.patch };
-    if (item.category !== "place" || !item.place_name || ctx.item.location_confirmed) return;
+    if (item.category !== "place") return;
+    const { data: places, error } = await deps.db
+      .from("item_places")
+      .select("id, name, location_hint")
+      .eq("saved_item_id", ctx.item.id)
+      .is("google_place_id", null)
+      .is("place_lookup_at", null)
+      .eq("location_confirmed", false)
+      .order("position");
+    if (error) throw new Error(`load places: ${error.message}`);
+    if (!places?.length) return;
     if (!deps.findPlace) {
       console.info(JSON.stringify({ event: "locate_skipped", id: ctx.item.id, reason: "Places not configured" }));
       return;
     }
-    const r = await deps.findPlace({
-      place_name: item.place_name,
-      location_hint: item.location_hint ?? null,
-      author_name: item.author_name ?? null,
-    });
-    if (r.status === "capped" || r.status === "not_configured") {
-      // place_lookup_at stays null, so the daily job tries again tomorrow.
-      console.info(JSON.stringify({ event: "locate_skipped", id: ctx.item.id, reason: r.status }));
-      return;
-    }
-    const now = new Date().toISOString();
-    ctx.patch.place_lookup_at = now;
-    if (r.status === "error") {
-      console.info(JSON.stringify({ event: "locate_failed", id: ctx.item.id, error: r.error }));
-      return;
-    }
-    const top = r.value[0];
-    if (!top) return;
-    Object.assign(ctx.patch, {
-      google_place_id: top.google_place_id,
-      latitude: top.latitude,
-      longitude: top.longitude,
-      place_fetched_at: top.latitude !== null ? now : null,
-      location_confirmed: false,
-    });
+    const findPlace = deps.findPlace;
+    await Promise.all(
+      places.map(async (p) => {
+        const r = await findPlace({ place_name: p.name, location_hint: p.location_hint ?? item.location_hint ?? null, author_name: item.author_name ?? null });
+        if (r.status === "capped" || r.status === "not_configured") {
+          // place_lookup_at stays null, so the daily job tries again tomorrow.
+          console.info(JSON.stringify({ event: "locate_skipped", id: ctx.item.id, place: p.id, reason: r.status }));
+          return;
+        }
+        const now = new Date().toISOString();
+        if (r.status === "error") console.info(JSON.stringify({ event: "locate_failed", id: ctx.item.id, place: p.id, error: r.error }));
+        const top = r.status === "ok" ? r.value[0] : undefined;
+        const upd = await deps.db
+          .from("item_places")
+          .update(
+            top
+              ? { google_place_id: top.google_place_id, latitude: top.latitude, longitude: top.longitude, place_fetched_at: top.latitude !== null ? now : null, place_lookup_at: now }
+              : { place_lookup_at: now },
+          )
+          .eq("id", p.id);
+        if (upd.error) throw new Error(`save place location: ${upd.error.message}`);
+      }),
+    );
   },
 };
 

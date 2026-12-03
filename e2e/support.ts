@@ -3,7 +3,7 @@ import path from "node:path";
 import type { BrowserContext } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../src/lib/database.types";
-import { seedItems } from "../scripts/seed-data";
+import { SEEDED_COLUMNS, seedItems, seedPlaces } from "../scripts/seed-data";
 
 /** Local Supabase only: reads .env.local and refuses any non-local URL. */
 export function localEnv() {
@@ -42,8 +42,10 @@ export async function seededMember(context: BrowserContext, baseURL: string, lab
   if (error || !created.user) throw error ?? new Error("createUser failed");
   const userId = created.user.id;
   await admin.from("profiles").update({ capture_code_hash: `test-${userId}`, capture_code_created_at: new Date().toISOString() }).eq("id", userId);
-  const { error: seedError } = await admin.from("saved_items").insert(seedItems(userId));
+  const { data: seeded, error: seedError } = await admin.from("saved_items").insert(seedItems(userId)).select(SEEDED_COLUMNS);
   if (seedError) throw seedError;
+  const { error: placesError } = await admin.from("item_places").insert(seedPlaces(seeded));
+  if (placesError) throw placesError;
 
   const anon = createClient<Database>(e.url, e.anon, { auth: { persistSession: false } });
   const { data: signIn, error: signInError } = await anon.auth.signInWithPassword({ email, password });

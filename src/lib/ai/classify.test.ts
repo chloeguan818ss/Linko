@@ -15,7 +15,7 @@ const valid = {
   category: "place",
   subcategory: "cafe",
   topic: "matcha latte",
-  place_name: "Hidden Café",
+  places: [{ name: "Hidden Café", activity: null, when: null, location_hint: "Sawtelle Blvd" }],
   location_hint: "Sawtelle, Los Angeles",
   summary: "Hidden Sawtelle café with a standout matcha latte",
   search_keywords: ["Matcha", "matcha latte", "cafe", "sawtelle", "los angeles", "matcha"],

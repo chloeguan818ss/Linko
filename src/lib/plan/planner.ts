@@ -27,7 +27,10 @@ export const TRAVEL_MODES: TravelMode[] = ["driving", "transit", "walking", "bic
 export type LatLng = { lat: number; lng: number };
 
 export type PlanCandidate = {
+  /** The place (item_places row); a save can have several. */
   id: string;
+  /** The save it belongs to (for the link to its detail screen). */
+  item_id: string;
   name: string;
   summary: string | null;
   subcategory: string | null;

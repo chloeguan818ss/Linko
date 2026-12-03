@@ -25,8 +25,8 @@ export type PlanResponse = {
   error?: string;
   considered?: number;
   without_location?: number;
-  stops?: { id: string; name: string; address: string | null; subcategory: string | null; summary: string | null; slot: string; arrive: string; leave: string; travel_min: number; hours_known: boolean }[];
-  skipped?: { id: string; name: string; reason: string }[];
+  stops?: { id: string; item_id: string; name: string; address: string | null; subcategory: string | null; summary: string | null; slot: string; arrive: string; leave: string; travel_min: number; hours_known: boolean }[];
+  skipped?: { id: string; item_id: string; name: string; reason: string }[];
   maps_url?: string | null;
 };
 
@@ -209,7 +209,7 @@ export function PlanScreen({
                       {s.arrive} – {s.leave}
                       {SLOT_LABEL[s.slot] ? ` · ${SLOT_LABEL[s.slot]}` : ""}
                     </p>
-                    <Link href={`/items/${s.id}`} className="mt-0.5 block text-base font-semibold">
+                    <Link href={`/items/${s.item_id}`} className="mt-0.5 block text-base font-semibold">
                       {s.name}
                     </Link>
                     {s.address ? <p className="text-sm text-neutral-600">{s.address}</p> : null}
@@ -232,7 +232,7 @@ export function PlanScreen({
           ) : (
             <p className="rounded-xl bg-neutral-100 p-4 text-sm text-neutral-700">
               {plan.considered === 0
-                ? "No saved places with a map location yet. Save posts about one specific place, or open a save and tap Confirm location."
+                ? "No saved places with a map location yet. Open a place save and tap Confirm location or Find location."
                 : "None of your saved places fit this day. Try a longer time window, another day, or a different way of getting around."}
             </p>
           )}
