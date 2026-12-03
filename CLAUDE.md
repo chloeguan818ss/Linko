@@ -112,7 +112,8 @@ Local: put the same client ID and secret in your shell (`export SUPABASE_AUTH_EX
 - `POST /api/items` (`src/app/api/items/route.ts`, the paste box `src/app/(app)/paste-link.tsx`): member from the session (signed out -> 401 from the proxy), invite checked, then `saveLink`.
 - After Google sign-in everyone lands on `/` (the paste box); `/setup` (capture code + Shortcut) is optional and reached from the menu.
 - `processItem(id)` (`src/lib/capture/process-item.ts`) is a list of named steps (`PIPELINE`). Add new steps there (classify, place lookup). A failed read is `needs_input`, never a server error; an exception is `failed` with the step name and message.
-- How Linko asks Instagram/TikTok for a post is decided in ONE function: `previewRequestHeaders()` in `src/lib/capture/preview-request.ts` (link-preview bot user agent, public og: tags only).
+- How Linko asks Instagram/TikTok for a post page is decided in ONE function: `previewRequestHeaders()` in `src/lib/capture/preview-request.ts` (link-preview bot user agent, public og: tags only).
+- TikTok captions come from TikTok's official oEmbed API (`https://www.tiktok.com/oembed?url=<post>`, no key), because TikTok's og: tags carry none. `readLink` reads the og: page first (it also resolves short links), then asks oEmbed with the clean full post URL (`accept: application/json`, no bot user agent, 5 s, 256 KB); oEmbed `title` = caption. If oEmbed fails, the result is what the og: tags gave. Code: `parseTikTokOembed`, `mergeTikTokOembed` in `src/lib/capture/read-link.ts`.
 - All outbound fetches of user-supplied URLs go through `safeFetch` (`src/lib/capture/safe-fetch.ts`): http(s) only, no private/local addresses (checked at connect time, every redirect), max 5 redirects, 2 MB, 8 s.
 - `saved_items_view` (and `effectiveStatus()` in TS) shows rows stuck in `processing` for over 2 minutes as `needs_input`. Read lists from the view.
 - Shortcut setup: `docs/shortcut.md`.
@@ -431,3 +432,18 @@ Built:
 Left open:
 - Still an estimate from distance, not Google directions (traffic, bridges and hills are not seen).
 
+
+### 2026-12-03 — at/tiktok-oembed (Amanda)
+
+Built:
+- TikTok captions from the official oEmbed API (`https://www.tiktok.com/oembed?url=...`, public, no key). TikTok's og: tags have no caption, so TikTok saves reached the AI with only "TikTok by <name>" and often ended `needs_input` (low confidence). `readLink` now reads the og: page as before, then asks oEmbed with the resolved, clean post URL; oEmbed `title` becomes `caption` and its first line `title`. The og: author and image win when both exist; oEmbed fills them when the og: page gave nothing. oEmbed is asked honestly (`accept: application/json`, no preview-bot user agent), 5 s, 256 KB, through `safeFetch`.
+- A save is now `ready` from oEmbed alone when the og: page is blocked (403) or generic. Any oEmbed failure (HTTP error, HTML, error object, network error) leaves the result exactly as before; a private or deleted video stays `needs_input`. No oEmbed call without a post id (unresolved short link) or for Instagram.
+- `npm run smoke:capture` prints the oEmbed answer and the merged caption for TikTok links.
+- Tests: `src/lib/capture/read-link-oembed.test.ts` (17) with `tests/fixtures/tiktok-oembed.json`, shaped like the example response in TikTok's docs (developers.tiktok.com/doc/embed-videos); the caption text is made up.
+
+Left open:
+- Not run against the live oEmbed endpoint: tiktok.com is unreachable from the build environment. Run `npm run smoke:capture -- <TikTok video link> <vm.tiktok.com short link> <photo link>` on a laptop and check for `oembed 200 ... USABLE` with the real caption; paste the output into the PR.
+- Unknown whether oEmbed answers for photo posts (`/photo/`) and whether it rate-limits Vercel's IPs.
+- Each TikTok save makes one more request (up to 5 s), one after the other, inside the 45 s pipeline deadline.
+- Instagram still uses the og: tags: Meta's oEmbed no longer returns the cover image or author name (removed 2025-11-03), so it would lose the image the AI uses.
+- Rerun `npm run eval` to see the TikTok accuracy change (needs `ANTHROPIC_API_KEY`, `AI_MODEL` and a network that reaches TikTok).
