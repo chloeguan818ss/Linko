@@ -20,3 +20,14 @@ body {
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* iOS Safari pins the value of a fixed-height native time input to the top of
+   the box. Center it vertically and keep it left-aligned. */
+input[type="time"] {
+  display: flex;
+  align-items: center;
+}
+input[type="time"]::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
